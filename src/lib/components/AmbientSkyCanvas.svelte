@@ -190,15 +190,36 @@
   }
 
   function render(time: number) {
-    if (!canvasEl || !enabled) return;
-    const ctx = canvasEl.getContext('2d');
-    if (!ctx) return;
+    if (!canvasEl || !enabled) {
+      animId = null;
+      return;
+    }
 
-    const dt = lastTime ? Math.min(time - lastTime, 64) : 16;
+    if (document.hidden) {
+      animId = requestAnimationFrame(render);
+      return;
+    }
+
+    // Adaptive frame pacing:
+    // When expanded into the full dashboard, render at fluid ~60 FPS (16ms).
+    // When collapsed into the idle compact pill, throttle to ~24 FPS (42ms)
+    // to eliminate 60% of GPU/compositing work on transparent desktop windows.
+    const targetInterval = isExpanded ? 16 : 42;
+    const timeSinceLast = time - lastTime;
+
+    if (timeSinceLast < targetInterval) {
+      animId = requestAnimationFrame(render);
+      return;
+    }
+
+    const dt = lastTime ? Math.min(timeSinceLast, 64) : 16;
     lastTime = time;
 
     const w = canvasEl.width;
     const h = canvasEl.height;
+
+    const ctx = canvasEl.getContext('2d');
+    if (!ctx) return;
 
     ctx.clearRect(0, 0, w, h);
     ctx.save();
@@ -427,8 +448,12 @@
     // React to expanded state changes
     const _exp = isExpanded;
     const _t = activeTheme;
+    const _en = enabled;
     if (canvasEl) {
       resizeCanvas();
+      if (_en && animId === null) {
+        animId = requestAnimationFrame(render);
+      }
     }
   });
 

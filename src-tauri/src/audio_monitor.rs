@@ -132,6 +132,7 @@ pub fn start_audio_monitor(app_handle: AppHandle, is_running: Arc<AtomicBool>) {
             if let Some(ref mut proc) = child {
                 if let Some(ref mut stdout) = proc.stdout {
                     let mut last_emit = std::time::Instant::now();
+                    let mut silent_frames = 0u32;
 
                     while is_running.load(Ordering::SeqCst) {
                         match stdout.read_exact(&mut byte_buffer) {
@@ -151,8 +152,23 @@ pub fn start_audio_monitor(app_handle: AppHandle, is_running: Arc<AtomicBool>) {
                                     &mut prev_levels,
                                 );
 
-                                // Fast emission (~55 FPS, every ~18ms)
-                                if last_emit.elapsed() >= Duration::from_millis(18) {
+                                let is_silent = spectrum.energy < 0.01 && spectrum.bands.iter().all(|&b| b < 0.02);
+                                if is_silent {
+                                    silent_frames = silent_frames.saturating_add(1);
+                                } else {
+                                    silent_frames = 0;
+                                }
+
+                                // Fast emission (~55 FPS, every ~18ms) during active playback & decay settling.
+                                // When completely silent for >20 frames (~360ms), throttle emits to 1Hz heartbeat
+                                // to eliminate continuous idle IPC bridge flooding and unnecessary JS reactivity.
+                                let should_emit = if silent_frames <= 20 {
+                                    last_emit.elapsed() >= Duration::from_millis(18)
+                                } else {
+                                    last_emit.elapsed() >= Duration::from_millis(1000)
+                                };
+
+                                if should_emit {
                                     let _ = app_handle.emit("audio-spectrum", &spectrum);
                                     last_emit = std::time::Instant::now();
                                 }

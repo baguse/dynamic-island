@@ -31,7 +31,23 @@ pub enum AudioBackend {
     None,
 }
 
+static CACHED_BACKEND: std::sync::Mutex<Option<AudioBackend>> = std::sync::Mutex::new(None);
+
 pub fn detect_backend() -> AudioBackend {
+    if let Ok(guard) = CACHED_BACKEND.lock() {
+        if let Some(b) = *guard {
+            return b;
+        }
+    }
+
+    let detected = detect_backend_uncached();
+    if let Ok(mut guard) = CACHED_BACKEND.lock() {
+        *guard = Some(detected);
+    }
+    detected
+}
+
+fn detect_backend_uncached() -> AudioBackend {
     // 1. Check if pactl exists and can talk to PulseAudio / PipeWire-Pulse daemon
     if let Ok(out) = Command::new("pactl").arg("info").output() {
         if out.status.success() {

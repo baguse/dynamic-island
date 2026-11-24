@@ -251,7 +251,19 @@ fn get_autostart_desktop_file_path() -> Option<PathBuf> {
     )
 }
 
+static SETTINGS_CACHE: std::sync::Mutex<Option<(IslandSettings, std::time::Instant)>> =
+    std::sync::Mutex::new(None);
+const SETTINGS_CACHE_TTL: std::time::Duration = std::time::Duration::from_millis(1500);
+
 pub fn load_settings_from_disk() -> IslandSettings {
+    if let Ok(guard) = SETTINGS_CACHE.lock() {
+        if let Some((ref cached, ref timestamp)) = *guard {
+            if timestamp.elapsed() < SETTINGS_CACHE_TTL {
+                return cached.clone();
+            }
+        }
+    }
+
     let path = get_settings_file_path();
     let mut settings = if path.exists() {
         fs::read_to_string(&path)
@@ -264,6 +276,11 @@ pub fn load_settings_from_disk() -> IslandSettings {
 
     // Sync autostart status with filesystem
     settings.autostart_enabled = is_autostart_configured();
+
+    if let Ok(mut guard) = SETTINGS_CACHE.lock() {
+        *guard = Some((settings.clone(), std::time::Instant::now()));
+    }
+
     settings
 }
 
@@ -275,6 +292,11 @@ pub fn save_settings_to_disk(settings: &IslandSettings) -> Result<(), String> {
 
     let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
     fs::write(get_settings_file_path(), json).map_err(|e| e.to_string())?;
+
+    // Update in-memory cache immediately
+    if let Ok(mut guard) = SETTINGS_CACHE.lock() {
+        *guard = Some((settings.clone(), std::time::Instant::now()));
+    }
 
     // Apply autostart setting
     set_autostart_configured(settings.autostart_enabled)?;

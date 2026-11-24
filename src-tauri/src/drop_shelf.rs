@@ -207,16 +207,6 @@ impl ShelfManager {
             return Err("File path does not exist".to_string());
         }
 
-        // Try nemo --select first (Cinnamon desktop default)
-        if Command::new("nemo")
-            .arg(path_str)
-            .spawn()
-            .is_ok()
-        {
-            return Ok(());
-        }
-
-        // Fallback to xdg-open
         let dir = if p.is_dir() {
             p
         } else {

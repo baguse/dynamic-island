@@ -1328,23 +1328,27 @@ pub fn run() {
                         }
                     }
 
-                    // 4. Git Status check (every ~3.2s = 4 iterations)
-                    if counter % 4 == 0 {
+                    // 4. Git Status check (every ~6.4s = 8 iterations; skipped if git pill is disabled)
+                    if counter % 8 == 0 {
                         if let Some(state) = handle.try_state::<AppState>() {
                             let settings = settings::load_settings_from_disk();
-                            let editor_lock = state.dev_manager.editor.lock().unwrap();
-                            let editor_ws = editor_lock.as_ref().and_then(|e| {
-                                dev_ipc::resolve_workspace_dir(
-                                    e.workspace_path.as_deref(),
-                                    e.workspace.as_deref(),
-                                    e.file_path.as_deref(),
-                                )
-                            });
-                            drop(editor_lock);
+                            if settings.show_git_in_pill {
+                                let editor_lock = state.dev_manager.editor.lock().unwrap();
+                                let editor_ws = editor_lock.as_ref().and_then(|e| {
+                                    dev_ipc::resolve_workspace_dir(
+                                        e.workspace_path.as_deref(),
+                                        e.workspace.as_deref(),
+                                        e.file_path.as_deref(),
+                                    )
+                                });
+                                drop(editor_lock);
 
-                            let target_path = settings.watched_repo_path.map(std::path::PathBuf::from).or(editor_ws);
-                            let git_status = git::get_git_status(target_path.as_deref());
-                            let _ = handle.emit("git-status-change", &git_status);
+                                let target_path = settings.watched_repo_path.map(std::path::PathBuf::from).or(editor_ws);
+                                if target_path.is_some() || counter % 16 == 0 {
+                                    let git_status = git::get_git_status(target_path.as_deref());
+                                    let _ = handle.emit("git-status-change", &git_status);
+                                }
+                            }
                         }
                     }
 

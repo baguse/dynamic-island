@@ -20,7 +20,7 @@ pub struct WeatherData {
     pub updated_at: u64,
 }
 
-static WEATHER_CACHE: Mutex<Option<(WeatherData, Instant)>> = Mutex::new(None);
+static WEATHER_CACHE: Mutex<Option<(String, WeatherData, Instant)>> = Mutex::new(None);
 const CACHE_TTL: Duration = Duration::from_secs(900); // 15 minutes cache
 
 /// Determine time period from local hour (0-23)
@@ -63,17 +63,20 @@ pub fn map_weather_condition(code: i32, desc: &str) -> &'static str {
     }
 }
 
-/// Get local hour using Linux `date +%H`
+/// Get local hour using in-process glib DateTime (or unix epoch fallback)
 pub fn get_local_hour() -> u32 {
-    Command::new("date")
-        .arg("+%H")
-        .output()
-        .ok()
-        .and_then(|out| {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            s.parse::<u32>().ok()
-        })
-        .unwrap_or(12)
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(dt) = gtk::glib::DateTime::now_local() {
+            return dt.hour() as u32;
+        }
+    }
+
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    ((secs / 3600) % 24) as u32
 }
 
 /// Parse wttr.in JSON payload into WeatherData
@@ -182,11 +185,13 @@ pub fn parse_wttr_json(json_str: &str, local_hour: u32) -> Result<WeatherData, S
 
 /// Fetch live weather from wttr.in with memory caching
 pub fn get_weather(city: Option<String>, force: bool) -> Result<WeatherData, String> {
-    // Check cache first if no specific city requested and not explicitly forced
-    if city.is_none() && !force {
+    let cache_key = city.as_deref().unwrap_or("").trim().to_lowercase();
+
+    // Check cache first if not explicitly forced
+    if !force {
         if let Ok(guard) = WEATHER_CACHE.lock() {
-            if let Some((ref cached, ref timestamp)) = *guard {
-                if timestamp.elapsed() < CACHE_TTL {
+            if let Some((ref cached_key, ref cached, ref timestamp)) = *guard {
+                if cached_key == &cache_key && timestamp.elapsed() < CACHE_TTL {
                     return Ok(cached.clone());
                 }
             }
@@ -225,10 +230,8 @@ pub fn get_weather(city: Option<String>, force: bool) -> Result<WeatherData, Str
     let data = parse_wttr_json(&body, local_hour)?;
 
     // Update cache
-    if city.is_none() {
-        if let Ok(mut guard) = WEATHER_CACHE.lock() {
-            *guard = Some((data.clone(), Instant::now()));
-        }
+    if let Ok(mut guard) = WEATHER_CACHE.lock() {
+        *guard = Some((cache_key, data.clone(), Instant::now()));
     }
 
     Ok(data)

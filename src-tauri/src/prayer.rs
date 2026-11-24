@@ -310,6 +310,13 @@ fn format_hour_minute(h_float: f64) -> String {
 }
 
 fn get_today_ymd() -> (i32, u32, u32) {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(dt) = gtk::glib::DateTime::now_local() {
+            return (dt.year(), dt.month() as u32, dt.day_of_month() as u32);
+        }
+    }
+
     if let Ok(out) = Command::new("date").arg("+%Y-%m-%d").output() {
         let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let parts: Vec<&str> = s.split('-').collect();
@@ -334,6 +341,13 @@ fn get_current_epoch_ms() -> u64 {
 }
 
 fn get_today_start_epoch(y: i32, m: u32, d: u32) -> u64 {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(dt) = gtk::glib::DateTime::from_local(y, m as i32, d as i32, 0, 0, 0.0) {
+            return (dt.to_unix() as u64) * 1000;
+        }
+    }
+
     let date_str = format!("{:04}-{:02}-{:02} 00:00:00", y, m, d);
     if let Ok(out) = Command::new("date").args(["-d", &date_str, "+%s"]).output() {
         let s = String::from_utf8_lossy(&out.stdout).trim().to_string();

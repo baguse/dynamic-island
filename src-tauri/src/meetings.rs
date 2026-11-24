@@ -30,6 +30,7 @@ impl MeetingPlatform {
         }
     }
 
+    #[allow(dead_code)]
     pub fn icon(&self) -> &'static str {
         match self {
             MeetingPlatform::Zoom => "🟦",
@@ -73,6 +74,7 @@ fn get_tracker() -> &'static Mutex<MeetingTracker> {
 struct AudioSourceOutput {
     app_name: String,
     binary: String,
+    #[allow(dead_code)]
     media_name: String,
     is_corked: bool,
     is_muted: bool,
