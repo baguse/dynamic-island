@@ -1220,16 +1220,8 @@ class IslandStore {
     if (this.mode === 'idle') {
       this.syncNativeWindow();
     } else {
-      this.setMode('focus');
+      this.collapse();
     }
-
-    this.showNotification({
-      id: `focus-start-${Date.now()}`,
-      title: '🔥 Focus Mode Activated',
-      message: `${minutes}m session started. Zero excuses, lock in!`,
-      app_name: 'Focus Companion',
-      duration_ms: 3500,
-    });
   }
 
   pauseFocus() {
