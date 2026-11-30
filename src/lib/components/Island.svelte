@@ -1097,7 +1097,6 @@
     appearance: none;
     -webkit-appearance: none;
     box-shadow: var(--island-glow, none);
-    will-change: width, height, border-radius;
     transition: width 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
                 height 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
                 min-height 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
@@ -1107,6 +1106,11 @@
                 background-color 0.25s ease,
                 border-color 0.2s ease,
                 color 0.2s ease;
+  }
+
+  .island-surface.is-expanding,
+  .island-surface.is-collapsing {
+    will-change: width, height, border-radius;
   }
 
   .island-surface.compact {
@@ -2270,6 +2274,9 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    contain: layout style paint;
+    will-change: scroll-position;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   }
@@ -2460,6 +2467,9 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    contain: layout style paint;
+    will-change: scroll-position;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
   }

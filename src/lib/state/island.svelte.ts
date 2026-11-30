@@ -1506,7 +1506,11 @@ class IslandStore {
   }
 
   handleUserActivity() {
-    this.lastActivityTime = Date.now();
+    const now = Date.now();
+    if (now - this.lastActivityTime < 500) {
+      return;
+    }
+    this.lastActivityTime = now;
     this.resetInactivityTimer();
   }
 

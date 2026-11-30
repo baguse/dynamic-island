@@ -201,10 +201,9 @@
     }
 
     // Adaptive frame pacing:
-    // When expanded into the full dashboard, render at fluid ~60 FPS (16ms).
-    // When collapsed into the idle compact pill, throttle to ~24 FPS (42ms)
-    // to eliminate 60% of GPU/compositing work on transparent desktop windows.
-    const targetInterval = isExpanded ? 16 : 42;
+    // Cap at ~24 FPS (42ms) when expanded and ~15 FPS (66ms) when collapsed
+    // so WebKitGTK (without DMABUF) never starves scroll/UI compositing.
+    const targetInterval = isExpanded ? 42 : 66;
     const timeSinceLast = time - lastTime;
 
     if (timeSinceLast < targetInterval) {

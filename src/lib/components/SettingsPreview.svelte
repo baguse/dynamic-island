@@ -1,10 +1,19 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
   import IslandHeader from './IslandHeader.svelte';
   import PixelMascot from './PixelMascot.svelte';
   import { islandState } from '../state/island.svelte';
   import type { IslandTheme, ModuleKey, IslandSettings, MascotState } from '../types';
 
   const settings = $derived(islandState.settings);
+
+  async function openExternalUrl(url: string) {
+    try {
+      await invoke('open_url_in_browser', { url });
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
 
   const MODULE_DEFINITIONS: Record<ModuleKey, { label: string; icon: string; settingKey: keyof IslandSettings }> = {
     media: { label: 'Media Player (MPRIS)', icon: '🎵', settingKey: 'show_media_in_pill' },
@@ -1330,6 +1339,72 @@
         </button>
       </div>
     </div>
+
+    <!-- Section 8: About Me & App Info -->
+    <div class="settings-group">
+      <span class="group-title">About Me & App Info</span>
+
+      <div class="about-card">
+        <div class="about-profile-row">
+          <div class="about-avatar" aria-hidden="true">BA</div>
+          <div class="about-profile-info">
+            <div class="about-name-row">
+              <span class="about-name">Bagus Andreanto</span>
+              <span class="about-role-badge">Software Engineer</span>
+            </div>
+            <span class="about-location">Surabaya, Indonesia</span>
+            <p class="about-bio">
+              Software engineer building web applications, backend systems, and tools for developers.
+            </p>
+          </div>
+        </div>
+
+        <div class="about-links-row">
+          <button
+            type="button"
+            class="about-link-pill primary"
+            onclick={() => openExternalUrl('https://baguse.my.id')}
+            title="Visit baguse.my.id"
+          >
+            🌐 baguse.my.id
+          </button>
+          <button
+            type="button"
+            class="about-link-pill"
+            onclick={() => openExternalUrl('https://github.com/baguse')}
+            title="GitHub Profile"
+          >
+            💻 GitHub
+          </button>
+          <button
+            type="button"
+            class="about-link-pill"
+            onclick={() => openExternalUrl('https://www.linkedin.com/in/bagus-andreanto/')}
+            title="LinkedIn Profile"
+          >
+            🔗 LinkedIn
+          </button>
+          <button
+            type="button"
+            class="about-link-pill"
+            onclick={() => openExternalUrl('https://github.com/baguse/dynamic-island')}
+            title="Linux Dynamic Island Source Repository"
+          >
+            🏝️ Source Repo
+          </button>
+        </div>
+
+        <div class="about-app-meta">
+          <span class="app-meta-name">Linux Dynamic Island <strong>v0.1.0</strong></span>
+          <div class="app-stack-pills">
+            <span class="stack-pill">Tauri 2</span>
+            <span class="stack-pill">Svelte 5</span>
+            <span class="stack-pill">Rust</span>
+            <span class="stack-pill">MIT</span>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Bottom Action Bar -->
@@ -1346,6 +1421,8 @@
     flex-direction: column;
     gap: 10px;
     width: 100%;
+    height: 100%;
+    min-height: 0;
     animation: fadeIn 0.2s ease-out;
   }
 
@@ -1358,9 +1435,13 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    max-height: 390px;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding-right: 4px;
+    contain: layout style paint;
+    will-change: scroll-position;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
   }
@@ -2626,5 +2707,153 @@
   .reset-small-btn:hover {
     background: rgba(255, 255, 255, 0.14);
     color: #ffffff;
+  }
+
+  /* About Me & App Info Card */
+  .about-card {
+    background: var(--island-card-bg, rgba(255, 255, 255, 0.05));
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .about-profile-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+  }
+
+  .about-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.35), rgba(168, 85, 247, 0.35));
+    border: 1px solid rgba(96, 165, 250, 0.4);
+    color: var(--island-text-primary, #ffffff);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .about-profile-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .about-name-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .about-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--island-text-primary, #ffffff);
+  }
+
+  .about-role-badge {
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.18);
+    border: 1px solid rgba(59, 130, 246, 0.32);
+    color: #93c5fd;
+  }
+
+  .about-location {
+    font-size: 10px;
+    color: var(--island-text-muted, #6b7280);
+  }
+
+  .about-bio {
+    margin: 3px 0 0 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--island-text-secondary, #9ca3af);
+  }
+
+  .about-links-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .about-link-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.1));
+    color: var(--island-text-secondary, #9ca3af);
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .about-link-pill:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--island-text-primary, #ffffff);
+    border-color: var(--island-border-hover, rgba(255, 255, 255, 0.25));
+  }
+
+  .about-link-pill.primary {
+    background: rgba(59, 130, 246, 0.18);
+    border-color: rgba(59, 130, 246, 0.38);
+    color: #93c5fd;
+  }
+
+  .about-link-pill.primary:hover {
+    background: rgba(59, 130, 246, 0.28);
+    color: #ffffff;
+  }
+
+  .about-app-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+  }
+
+  .app-meta-name {
+    font-size: 10px;
+    color: var(--island-text-muted, #6b7280);
+  }
+
+  .app-meta-name strong {
+    color: var(--island-text-secondary, #9ca3af);
+  }
+
+  .app-stack-pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .stack-pill {
+    font-size: 9px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--island-text-secondary, #9ca3af);
   }
 </style>
