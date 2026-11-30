@@ -78,38 +78,41 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: 2px 2px 8px 2px;
+    padding: 0 0 6px 0;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
     box-sizing: border-box;
+    flex-shrink: 0;
   }
 
   .header-left {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     overflow: hidden;
-    min-height: 24px;
+    min-height: 20px;
   }
 
   .status-indicator-dot {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background-color: var(--island-green, #10b981);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
     flex-shrink: 0;
   }
 
   .status-indicator-dot.media-dot {
     background-color: var(--island-accent, #3b82f6);
-    box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+    box-shadow: 0 0 6px rgba(59, 130, 246, 0.6);
   }
 
   .header-title {
-    font-size: 13px;
+    font-size: 11.5px;
     font-weight: 600;
     line-height: 1;
-    color: var(--island-text-primary, #f9fafb);
-    letter-spacing: -0.01em;
+    color: var(--island-text-secondary, #9ca3af);
+    letter-spacing: 0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -118,7 +121,7 @@
   .header-right {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
@@ -126,11 +129,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
-    background: var(--island-card-bg, rgba(255, 255, 255, 0.08));
+    background: var(--island-card-bg, rgba(255, 255, 255, 0.06));
     color: var(--island-text-secondary, #9ca3af);
     cursor: pointer;
     padding: 0;
@@ -148,9 +151,6 @@
   }
 
   .header-divider {
-    width: 100%;
-    height: 1px;
-    background: var(--island-border, rgba(255, 255, 255, 0.12));
-    margin-bottom: 12px;
+    display: none;
   }
 </style>

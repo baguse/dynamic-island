@@ -310,10 +310,104 @@
     e.stopPropagation();
     islandState.moveToMonitor(name);
   }
+
+  const MODULE_TITLES: Record<string, string> = {
+    media: 'Media Player',
+    agent: 'AI Agent',
+    build: 'Build Runner',
+    git: 'Git Status',
+    editor: 'Editor Presence',
+    ports: 'Local Ports',
+    docker: 'Docker Containers',
+    hardware: 'Hardware & Audio',
+    mic: 'Hardware & Audio',
+    clipboard: 'Clipboard & Snippets',
+    shelf: 'Drop Shelf',
+    todo: 'To-Do List',
+    focus: 'Focus Mode',
+    prayer: 'Prayer Times',
+    system: 'System Monitor',
+    expanded: 'System Monitor',
+    settings: 'Settings',
+  };
+
+  const activePanelTitle = $derived(MODULE_TITLES[activePanelMode] ?? 'Dynamic Island');
+
+  const visibleRailModules = $derived.by(() => {
+    const out: string[] = [];
+    for (const key of islandState.moduleOrder) {
+      if (key === 'system') continue; // Pinned at bottom
+      if (key === 'build') continue;  // No standalone build view
+      if (key === 'media' && !settings.show_media_in_pill) continue;
+      if (key === 'agent' && !settings.show_agent_in_pill) continue;
+      if (key === 'git' && !settings.show_git_in_pill) continue;
+      if (key === 'editor' && !settings.show_editor_in_pill) continue;
+      if (key === 'ports' && !settings.show_ports_in_pill) continue;
+      if (key === 'docker' && !settings.show_docker_in_pill) continue;
+      if (key === 'mic' && !settings.show_mic_in_pill) continue;
+      if (key === 'clipboard' && !settings.show_clipboard_in_pill) continue;
+      if (key === 'shelf' && !settings.show_shelf_in_pill) continue;
+      if (key === 'todo' && !settings.show_todo_in_pill) continue;
+      if (key === 'focus' && settings.show_focus_in_pill === false) continue;
+      if (key === 'prayer' && !settings.show_prayer_in_pill) continue;
+      out.push(key);
+    }
+    return out;
+  });
+
+  function openRailModule(e: MouseEvent, modKey: string) {
+    e.stopPropagation();
+    const map: Record<string, () => Promise<void>> = {
+      media: () => islandState.openMedia(),
+      agent: () => islandState.openAgent(),
+      git: () => islandState.openGit(),
+      editor: () => islandState.openEditor(),
+      ports: () => islandState.openPorts(),
+      docker: () => islandState.openDocker(),
+      mic: () => islandState.openHardware(),
+      hardware: () => islandState.openHardware(),
+      clipboard: () => islandState.openClipboard(),
+      shelf: () => islandState.openShelf(),
+      todo: () => islandState.openTodo(),
+      focus: () => islandState.openFocus(),
+      prayer: () => islandState.openPrayer(),
+      system: () => islandState.openSystem(),
+      settings: () => islandState.openSettings(),
+    };
+    map[modKey]?.();
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    islandState.handleUserActivity();
+    if (islandState.mode === 'idle' || islandState.mode === 'notification') return;
+
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+      if (e.key === 'Escape') {
+        target.blur();
+      }
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      islandState.collapse();
+      return;
+    }
+
+    const num = parseInt(e.key, 10);
+    if (num >= 1 && num <= 9 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const targetKey = visibleRailModules[num - 1];
+      if (targetKey) {
+        e.preventDefault();
+        openRailModule(new MouseEvent('click'), targetKey);
+      }
+    }
+  }
 </script>
 
 <svelte:window
-  onkeydown={() => islandState.handleUserActivity()}
+  onkeydown={handleWindowKeydown}
   onpointerdown={() => islandState.handleUserActivity()}
   onpointerup={handleWindowPointerUp}
   onwheel={() => islandState.handleUserActivity()}
@@ -451,19 +545,33 @@
           </div>
         </div>
       {:else if islandState.activePillModule === 'focus' && islandState.isFocusActive}
-        <!-- Compact Pill with Active Focus Mode (Funny UI) -->
+        <!-- Compact Pill with Active Focus Mode + Micro Progress Ring -->
+        {@const focusProgress = Math.min(1, Math.max(0, 1 - islandState.focusSession.remainingSeconds / Math.max(1, islandState.focusSession.totalDurationSeconds)))}
         <div class="pill-content focus-pill">
           <div class="pill-left">
             <PixelMascot size="sm" stateOverride="typing" />
-            <span class="focus-flame-icon" class:pulsing={!islandState.isFocusPaused} aria-hidden="true">🔥</span>
+            <div class="pill-ring-wrap" title="{Math.round(focusProgress * 100)}% complete">
+              <svg class="pill-ring-svg" width="20" height="20" viewBox="0 0 20 20">
+                <circle class="pill-ring-track" cx="10" cy="10" r="8" />
+                <circle
+                  class="pill-ring-fill"
+                  cx="10"
+                  cy="10"
+                  r="8"
+                  stroke-dasharray="50.26"
+                  stroke-dashoffset={50.26 * (1 - focusProgress)}
+                />
+              </svg>
+              <span class="focus-flame-icon" class:pulsing={!islandState.isFocusPaused} aria-hidden="true">🔥</span>
+            </div>
             <div class="pill-media-text focus-pill-text">
-              <span class="pill-track-title focus-time-digits">{islandState.focusRemainingFormatted}</span>
+              <span class="pill-track-title focus-time-digits tabular-nums">{islandState.focusRemainingFormatted}</span>
               <span class="pill-track-artist focus-quote-text">{currentFunnyQuote}</span>
             </div>
           </div>
           <div class="pill-right">
             <span class="pill-badge pill-badge-focus">
-              {islandState.isFocusPaused ? '⏸ Paused' : '🔥 Focus'}
+              {islandState.isFocusPaused ? '⏸ Paused' : 'Focus'}
             </span>
           </div>
         </div>
@@ -682,12 +790,11 @@
       {:else}
         <!-- Unified Side-by-Side Dashboard Layout -->
         <div class="dashboard-container">
-          <!-- Top Window Bar -->
+          <!-- Modern Glass Topbar (40px) -->
           <header class="dashboard-topbar">
             <div class="topbar-left">
-              <span class="topbar-logo" aria-hidden="true">🏝️</span>
-              <span class="topbar-title">Dynamic Island</span>
               <PixelMascot size="sm" />
+              <span class="topbar-title">{activePanelTitle}</span>
               <button
                 type="button"
                 class="topbar-chip-btn position-btn"
@@ -712,19 +819,17 @@
 
             <div class="topbar-right">
               {#if weather && settings.ambient_sky_enabled}
-                <!-- Quick Weather Status & Refresh -->
                 <button
                   type="button"
                   class="topbar-weather-badge"
                   onclick={(e) => { e.stopPropagation(); islandState.refreshWeather(); }}
-                  title="{weather.description || 'Weather'}, {Math.round(weather.temp_c)}°C ({Math.round(weather.temp_f)}°F) in {weather.location || 'Local'} • Click to refresh"
+                  title="{weather.description || 'Weather'}, {Math.round(weather.temp_c)}°C in {weather.location || 'Local'} • Click to refresh"
                 >
                   <span class="weather-icon">{weatherIcon}</span>
                   <span class="weather-temp">{Math.round(weather.temp_c)}°C</span>
                 </button>
               {/if}
 
-              <!-- Quick Hardware Mic Mute Toggle -->
               <button
                 type="button"
                 class="topbar-mic-badge"
@@ -736,12 +841,11 @@
                 <span class="mic-text">{isMicMuted ? 'Muted' : 'Mic Active'}</span>
               </button>
 
-              <!-- Collapse / Minimize to Pill -->
               <button
                 type="button"
                 class="topbar-icon-btn collapse-btn"
                 onclick={(e) => { e.stopPropagation(); islandState.collapse(); }}
-                title="Collapse to compact pill"
+                title="Collapse to compact pill (Esc)"
                 aria-label="Collapse Island"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -751,60 +855,73 @@
             </div>
           </header>
 
-          <!-- Main Area: Sidebar + Detail Pane -->
+          <!-- Main Area: Modern Glass Sidebar + Detail Pane -->
           <div class="dashboard-body">
-            <!-- Left Sidebar Navigation -->
-            <aside class="dashboard-sidebar">
+            <!-- Left Glass Navigation Sidebar (224px) -->
+            <aside class="dashboard-sidebar" aria-label="Module Navigation">
               <nav class="sidebar-nav">
-                {#each islandState.moduleOrder as modKey (modKey)}
-                  {#if modKey === 'media' && settings.show_media_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'media'}
-                      onclick={handleOpenMedia}
-                    >
-                      <div class="tab-icon media-tab-icon">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                {#each visibleRailModules as modKey (modKey)}
+                  {@const isActive = (modKey === 'mic' ? activePanelMode === 'hardware' : activePanelMode === modKey)}
+                  <button
+                    type="button"
+                    class="nav-tab-btn"
+                    class:active={isActive}
+                    onclick={(e) => openRailModule(e, modKey)}
+                  >
+                    <div class="tab-icon-pill">
+                      {#if modKey === 'media'}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M9 18V5l12-2v13"></path>
                           <circle cx="6" cy="18" r="3"></circle>
                           <circle cx="18" cy="16" r="3"></circle>
                         </svg>
-                      </div>
-                      <div class="tab-content">
-                        <span class="tab-title">Media Player</span>
-                        <span class="tab-sub">
-                          {#if islandState.hasActiveMedia && media}
-                            {media.title}
-                          {:else}
-                            MPRIS Audio
-                          {/if}
-                        </span>
-                      </div>
-                      {#if islandState.isPlaying}
-                        <AudioEqualizer size="sm" isPlaying={true} />
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'agent' && settings.show_agent_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'agent'}
-                      onclick={handleOpenAgent}
-                    >
-                      <div class="tab-icon agent-tab-icon">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      {:else if modKey === 'agent'}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <rect x="3" y="11" width="18" height="10" rx="2"></rect>
                           <circle cx="12" cy="5" r="2"></circle>
                           <path d="M12 7v4"></path>
-                          <line x1="8" y1="16" x2="8" y2="16"></line>
-                          <line x1="16" y1="16" x2="16" y2="16"></line>
                         </svg>
-                      </div>
-                      <div class="tab-content">
-                        <span class="tab-title">AI Agent</span>
-                        <span class="tab-sub">
+                      {:else if modKey === 'git'}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="6" y1="3" x2="6" y2="15"></line>
+                          <circle cx="18" cy="6" r="3"></circle>
+                          <circle cx="6" cy="18" r="3"></circle>
+                          <path d="M18 9a9 9 0 0 1-9 9"></path>
+                        </svg>
+                      {:else if modKey === 'editor'}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="16 18 22 12 16 6"></polyline>
+                          <polyline points="8 6 2 12 8 18"></polyline>
+                        </svg>
+                      {:else if modKey === 'ports'}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <line x1="2" y1="12" x2="22" y2="12"></line>
+                          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                        </svg>
+                      {:else if modKey === 'docker'}
+                        <span>🐳</span>
+                      {:else if modKey === 'mic'}
+                        <span>{isMicMuted ? '🔇' : '🎙️'}</span>
+                      {:else if modKey === 'clipboard'}
+                        <span>📋</span>
+                      {:else if modKey === 'shelf'}
+                        <span>📁</span>
+                      {:else if modKey === 'todo'}
+                        <span>📝</span>
+                      {:else if modKey === 'focus'}
+                        <span>🔥</span>
+                      {:else if modKey === 'prayer'}
+                        <span>🕌</span>
+                      {/if}
+                    </div>
+
+                    <div class="tab-content">
+                      <span class="tab-title">{MODULE_TITLES[modKey] || modKey}</span>
+                      <span class="tab-sub">
+                        {#if modKey === 'media'}
+                          {islandState.hasActiveMedia && media ? media.title : 'MPRIS Audio'}
+                        {:else if modKey === 'agent'}
                           {#if agent.state === 'review'}
                             <span class="tab-badge-review">Review Ready</span>
                           {:else if agent.state === 'working'}
@@ -814,227 +931,62 @@
                           {:else}
                             Agent Companion
                           {/if}
-                        </span>
-                      </div>
+                        {:else if modKey === 'git'}
+                          {git.is_repo ? `⎇ ${git.branch || 'git'} ${islandState.gitDirtyCount > 0 ? `*${islandState.gitDirtyCount}` : '✓'}` : 'No active repo'}
+                        {:else if modKey === 'editor'}
+                          {hasActiveEditor && editor ? editor.file_name : 'VS Code / Cursor'}
+                        {:else if modKey === 'ports'}
+                          {islandState.webPortsCount} web servers
+                        {:else if modKey === 'docker'}
+                          {islandState.runningDockerCount} containers
+                        {:else if modKey === 'mic'}
+                          {isMicMuted ? 'Muted' : 'Active'} • {islandState.activeOutputDeviceName}
+                        {:else if modKey === 'clipboard'}
+                          {clipboardCount} items
+                        {:else if modKey === 'shelf'}
+                          {shelfCount} parked items
+                        {:else if modKey === 'todo'}
+                          {pendingTodosCount} pending tasks
+                        {:else if modKey === 'focus'}
+                          {islandState.isFocusActive ? `${islandState.focusRemainingFormatted} • ${islandState.focusSession.label}` : 'Lock in & Pomodoro'}
+                        {:else if modKey === 'prayer'}
+                          {islandState.nextPrayer ? `${islandState.nextPrayer.name} ${islandState.nextPrayer.time}` : 'Daily Schedule'}
+                        {/if}
+                      </span>
+                    </div>
+
+                    {#if modKey === 'media' && islandState.isPlaying}
+                      <AudioEqualizer size="sm" isPlaying={true} />
+                    {:else if modKey === 'agent'}
                       <span class="sidebar-status-dot state-{agent.state}"></span>
-                    </button>
-
-                  {:else if modKey === 'git' && settings.show_git_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'git'}
-                      onclick={handleOpenGit}
-                    >
-                      <div class="tab-icon git-tab-icon">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <line x1="6" y1="3" x2="6" y2="15"></line>
-                          <circle cx="18" cy="6" r="3"></circle>
-                          <circle cx="6" cy="18" r="3"></circle>
-                          <path d="M18 9a9 9 0 0 1-9 9"></path>
-                        </svg>
-                      </div>
-                      <div class="tab-content">
-                        <span class="tab-title">Git Repository</span>
-                        <span class="tab-sub">
-                          {#if git.is_repo}
-                            ⎇ {git.branch || 'git'} {islandState.gitDirtyCount > 0 ? `*${islandState.gitDirtyCount}` : '✓ clean'}
-                          {:else}
-                            No active repo
-                          {/if}
-                        </span>
-                      </div>
-                      {#if islandState.gitDirtyCount > 0}
-                        <span class="sidebar-badge git-dirty-badge">*{islandState.gitDirtyCount}</span>
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'editor' && settings.show_editor_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'editor'}
-                      onclick={handleOpenEditor}
-                    >
-                      <div class="tab-icon editor-tab-icon">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="16 18 22 12 16 6"></polyline>
-                          <polyline points="8 6 2 12 8 18"></polyline>
-                        </svg>
-                      </div>
-                      <div class="tab-content">
-                        <span class="tab-title">Code Editor</span>
-                        <span class="tab-sub">
-                          {#if hasActiveEditor && editor}
-                            {editor.file_name}
-                          {:else}
-                            VS Code / Cursor
-                          {/if}
-                        </span>
-                      </div>
-                    </button>
-
-                  {:else if modKey === 'ports' && settings.show_ports_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'ports'}
-                      onclick={handleOpenPorts}
-                    >
-                      <div class="tab-icon ports-tab-icon">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <circle cx="12" cy="12" r="10"></circle>
-                          <line x1="2" y1="12" x2="22" y2="12"></line>
-                          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                        </svg>
-                      </div>
-                      <div class="tab-content">
-                        <span class="tab-title">Ports & Web</span>
-                        <span class="tab-sub">{islandState.webPortsCount} web servers</span>
-                      </div>
-                      {#if islandState.webPortsCount > 0}
-                        <span class="sidebar-badge">{islandState.webPortsCount}</span>
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'docker' && settings.show_docker_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'docker'}
-                      onclick={handleOpenDocker}
-                    >
-                      <div class="tab-icon docker-tab-icon">🐳</div>
-                      <div class="tab-content">
-                        <span class="tab-title">Docker</span>
-                        <span class="tab-sub">{islandState.runningDockerCount} containers</span>
-                      </div>
-                      {#if islandState.runningDockerCount > 0}
-                        <span class="sidebar-badge">{islandState.runningDockerCount}</span>
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'mic' && settings.show_mic_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'hardware'}
-                      onclick={handleOpenHardware}
-                    >
-                      <div class="tab-icon hardware-tab-icon">🎙️</div>
-                      <div class="tab-content">
-                        <span class="tab-title">Hardware Audio</span>
-                        <span class="tab-sub">{isMicMuted ? 'Muted' : 'Active'} • {islandState.activeOutputDeviceName}</span>
-                      </div>
-                    </button>
-
-                  {:else if modKey === 'clipboard' && settings.show_clipboard_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'clipboard'}
-                      onclick={handleOpenClipboard}
-                    >
-                      <div class="tab-icon clipboard-tab-icon">📋</div>
-                      <div class="tab-content">
-                        <span class="tab-title">Clipboard History</span>
-                        <span class="tab-sub">{clipboardCount} items</span>
-                      </div>
-                    </button>
-
-                  {:else if modKey === 'shelf' && settings.show_shelf_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'shelf'}
-                      onclick={handleOpenShelf}
-                    >
-                      <div class="tab-icon shelf-tab-icon">📁</div>
-                      <div class="tab-content">
-                        <span class="tab-title">Desktop Drop Shelf</span>
-                        <span class="tab-sub">{shelfCount} parked items</span>
-                      </div>
-                      {#if shelfCount > 0}
-                        <span class="sidebar-badge shelf-badge">{shelfCount}</span>
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'todo' && settings.show_todo_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'todo'}
-                      onclick={handleOpenTodo}
-                    >
-                      <div class="tab-icon todo-tab-icon">📝</div>
-                      <div class="tab-content">
-                        <span class="tab-title">To-Do List</span>
-                        <span class="tab-sub">{pendingTodosCount} pending tasks</span>
-                      </div>
-                      {#if pendingTodosCount > 0}
-                        <span class="sidebar-badge todo-badge">{pendingTodosCount}</span>
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'focus' && settings.show_focus_in_pill !== false}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'focus'}
-                      onclick={handleOpenFocus}
-                    >
-                      <div class="tab-icon focus-tab-icon">🔥</div>
-                      <div class="tab-content">
-                        <span class="tab-title">Focus Mode</span>
-                        <span class="tab-sub">
-                          {#if islandState.isFocusActive}
-                            {islandState.focusRemainingFormatted} • {islandState.focusSession.label}
-                          {:else}
-                            Lock in & Pomodoro
-                          {/if}
-                        </span>
-                      </div>
-                      {#if islandState.isFocusActive}
-                        <span class="sidebar-badge focus-badge">{islandState.isFocusPaused ? 'PAUSED' : 'ACTIVE'}</span>
-                      {/if}
-                    </button>
-
-                  {:else if modKey === 'prayer' && settings.show_prayer_in_pill}
-                    <button
-                      type="button"
-                      class="nav-tab-btn"
-                      class:active={activePanelMode === 'prayer'}
-                      onclick={handleOpenPrayer}
-                    >
-                      <div class="tab-icon prayer-tab-icon">🕌</div>
-                      <div class="tab-content">
-                        <span class="tab-title">Prayer Times</span>
-                        <span class="tab-sub">
-                          {#if islandState.nextPrayer}
-                            {islandState.nextPrayer.name} {islandState.nextPrayer.time}
-                          {:else}
-                            Daily Schedule
-                          {/if}
-                        </span>
-                      </div>
-                      {#if islandState.isPrayerImminent}
-                        <span class="sidebar-badge prayer-imminent-badge">Soon</span>
-                      {/if}
-                    </button>
-                  {/if}
+                    {:else if modKey === 'git' && islandState.gitDirtyCount > 0}
+                      <span class="sidebar-badge git-dirty-badge">*{islandState.gitDirtyCount}</span>
+                    {:else if modKey === 'ports' && islandState.webPortsCount > 0}
+                      <span class="sidebar-badge">{islandState.webPortsCount}</span>
+                    {:else if modKey === 'docker' && islandState.runningDockerCount > 0}
+                      <span class="sidebar-badge">{islandState.runningDockerCount}</span>
+                    {:else if modKey === 'shelf' && shelfCount > 0}
+                      <span class="sidebar-badge shelf-badge">{shelfCount}</span>
+                    {:else if modKey === 'todo' && pendingTodosCount > 0}
+                      <span class="sidebar-badge todo-badge">{pendingTodosCount}</span>
+                    {:else if modKey === 'focus' && islandState.isFocusActive}
+                      <span class="sidebar-badge focus-badge">{islandState.isFocusPaused ? 'PAUSED' : 'ACTIVE'}</span>
+                    {:else if modKey === 'prayer' && islandState.isPrayerImminent}
+                      <span class="sidebar-badge prayer-imminent-badge">Soon</span>
+                    {/if}
+                  </button>
                 {/each}
 
-                <!-- Always available System Monitor & Settings tabs -->
                 <div class="sidebar-section-divider"></div>
 
                 <button
                   type="button"
                   class="nav-tab-btn"
                   class:active={activePanelMode === 'system' || activePanelMode === 'expanded'}
-                  onclick={handleOpenSystem}
+                  onclick={(e) => openRailModule(e, 'system')}
                 >
-                  <div class="tab-icon system-tab-icon">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <div class="tab-icon-pill">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <rect x="2" y="2" width="20" height="8" rx="2"></rect>
                       <rect x="2" y="14" width="20" height="8" rx="2"></rect>
                       <line x1="6" y1="6" x2="6.01" y2="6"></line>
@@ -1043,7 +995,7 @@
                   </div>
                   <div class="tab-content">
                     <span class="tab-title">System Monitor</span>
-                    <span class="tab-sub">CPU {telemetry?.cpu_percent.toFixed(0) || 0}% • RAM {telemetry?.mem_percent.toFixed(0) || 0}%</span>
+                    <span class="tab-sub tabular-nums">CPU {telemetry?.cpu_percent.toFixed(0) || 0}% • RAM {telemetry?.mem_percent.toFixed(0) || 0}%</span>
                   </div>
                 </button>
 
@@ -1051,10 +1003,10 @@
                   type="button"
                   class="nav-tab-btn"
                   class:active={activePanelMode === 'settings'}
-                  onclick={handleOpenSettings}
+                  onclick={(e) => openRailModule(e, 'settings')}
                 >
-                  <div class="tab-icon settings-tab-icon">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <div class="tab-icon-pill">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="12" cy="12" r="3"></circle>
                       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
@@ -1066,7 +1018,6 @@
                 </button>
               </nav>
 
-              <!-- Sidebar Footer: Telemetry Mini-Spark -->
               {#if telemetry}
                 <div class="sidebar-footer">
                   <div class="footer-telemetry-row">
@@ -1160,12 +1111,24 @@
 
   .island-surface.compact {
     border-radius: 9999px;
-    padding: 0 14px;
+    padding: 0 12px;
     justify-content: center;
     cursor: pointer;
     font-family: inherit;
     background: var(--island-bg, #000000);
-    box-shadow: var(--island-glow, none);
+    box-shadow: var(--island-specular, inset 0 1px 0 rgba(255, 255, 255, 0.08)), var(--island-glow, none);
+  }
+
+  .island-surface.compact.media-active {
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+
+  .island-surface.compact.focus-active {
+    border-color: rgba(245, 158, 11, 0.42);
+  }
+
+  .island-surface.compact.agent-active {
+    border-color: rgba(99, 102, 241, 0.42);
   }
 
   .island-surface.compact:hover {
@@ -1185,9 +1148,9 @@
   .island-surface.clipboard,
   .island-surface.shelf,
   .island-surface:not(.compact):not(.notification) {
-    border-radius: 20px;
-    padding: 14px 16px;
-    box-shadow: var(--island-shadow, 0 8px 32px rgba(0, 0, 0, 0.75));
+    border-radius: 18px;
+    padding: 0;
+    box-shadow: var(--island-specular, inset 0 1px 0 rgba(255, 255, 255, 0.09)), var(--island-shadow, 0 8px 32px rgba(0, 0, 0, 0.75));
     justify-content: flex-start;
   }
 
@@ -1233,6 +1196,41 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.08s ease-out;
+  }
+
+  .pill-ring-wrap {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .pill-ring-svg {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+  }
+
+  .pill-ring-track {
+    fill: none;
+    stroke: rgba(245, 158, 11, 0.2);
+    stroke-width: 2;
+  }
+
+  .pill-ring-fill {
+    fill: none;
+    stroke: #f59e0b;
+    stroke-width: 2;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s linear;
+  }
+
+  .pill-ring-wrap .focus-flame-icon {
+    font-size: 10px;
+    line-height: 1;
   }
 
   .expanded-panel-wrapper {
@@ -2062,25 +2060,27 @@
     font-weight: 700;
   }
 
-  /* Dashboard Container & Topbar */
+  /* Dashboard Container & Modern Glass Topbar */
   .dashboard-container {
     width: 100%;
     height: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--island-bg, #000000);
+    background: transparent;
     border-radius: inherit;
+    position: relative;
+    z-index: 1;
   }
 
   .dashboard-topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 42px;
+    height: 40px;
     padding: 0 14px;
-    background: var(--island-surface, rgba(255, 255, 255, 0.04));
-    border-bottom: 1px solid var(--island-border, rgba(255, 255, 255, 0.1));
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
     flex-shrink: 0;
     user-select: none;
     -webkit-user-select: none;
@@ -2089,27 +2089,25 @@
   .topbar-left {
     display: flex;
     align-items: center;
-    gap: 8px;
-  }
-
-  .topbar-logo {
-    font-size: 15px;
-    line-height: 1;
+    gap: 7px;
+    min-width: 0;
   }
 
   .topbar-title {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: -0.01em;
     color: var(--island-text-primary, #ffffff);
-    margin-right: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .topbar-chip-btn {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--island-border, rgba(255, 255, 255, 0.14));
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.1));
     border-radius: 6px;
-    padding: 2px 7px;
+    padding: 2px 6px;
     font-size: 10px;
     font-weight: 600;
     color: var(--island-text-secondary, #9ca3af);
@@ -2123,14 +2121,11 @@
     border-color: rgba(255, 255, 255, 0.25);
   }
 
-  .topbar-chip-btn.non-clickable {
-    cursor: default;
-  }
-
   .topbar-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
+    flex-shrink: 0;
   }
 
   .topbar-weather-badge {
@@ -2243,25 +2238,28 @@
     overflow: hidden;
   }
 
-  /* Left Sidebar */
+  /* Modern Floating Glass Sidebar (224px) */
   .dashboard-sidebar {
-    width: 240px;
+    width: 224px;
     flex-shrink: 0;
+    margin: 8px 0 8px 8px;
+    border-radius: 14px;
     display: flex;
     flex-direction: column;
-    border-right: 1px solid var(--island-border, rgba(255, 255, 255, 0.1));
-    background: var(--island-surface, rgba(255, 255, 255, 0.02));
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+    background: var(--island-rail-bg, rgba(255, 255, 255, 0.035));
     overflow: hidden;
+    box-sizing: border-box;
   }
 
   .sidebar-nav {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 8px 6px;
+    padding: 6px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   }
@@ -2280,51 +2278,52 @@
     align-items: center;
     gap: 9px;
     width: 100%;
-    padding: 6px 9px;
-    border-radius: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--island-text-secondary, #9ca3af);
     cursor: pointer;
     text-align: left;
-    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
     position: relative;
     user-select: none;
     -webkit-user-select: none;
   }
 
   .nav-tab-btn:hover {
-    background: var(--island-surface-hover, rgba(255, 255, 255, 0.06));
+    background: rgba(255, 255, 255, 0.06);
     color: var(--island-text-primary, #ffffff);
+  }
+
+  .nav-tab-btn:active {
+    transform: scale(0.985);
   }
 
   .nav-tab-btn.active {
-    background: var(--island-surface-active, rgba(59, 130, 246, 0.15));
-    border-color: var(--island-border-active, rgba(59, 130, 246, 0.35));
+    background: rgba(59, 130, 246, 0.14);
+    border-color: rgba(59, 130, 246, 0.34);
     color: var(--island-text-primary, #ffffff);
-    font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 
-  .nav-tab-btn.active::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 6px;
-    bottom: 6px;
-    width: 3px;
-    border-radius: 2px;
-    background: var(--island-accent, #3b82f6);
+  .nav-tab-btn.active .tab-icon-pill {
+    background: rgba(59, 130, 246, 0.25);
+    color: #93c5fd;
   }
 
-  .tab-icon {
-    width: 20px;
-    height: 20px;
+  .tab-icon-pill {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     font-size: 13px;
-    color: var(--island-text-primary, #ffffff);
+    color: var(--island-text-secondary, #9ca3af);
+    transition: background 0.15s ease, color 0.15s ease;
   }
 
   .tab-content {
@@ -2362,59 +2361,27 @@
 
   .sidebar-section-divider {
     height: 1px;
-    background: var(--island-border, rgba(255, 255, 255, 0.1));
+    background: var(--island-card-border, rgba(255, 255, 255, 0.08));
     margin: 5px 6px;
     flex-shrink: 0;
   }
 
   .sidebar-badge {
     background: rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
+    border-radius: 999px;
     font-size: 9px;
     font-weight: 700;
-    padding: 1px 5px;
+    padding: 1px 6px;
     color: var(--island-text-primary, #ffffff);
     flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
   }
 
-  .git-dirty-badge {
-    background: rgba(245, 158, 11, 0.2);
-    color: #f59e0b;
-  }
-
-  .shelf-badge {
-    background: rgba(59, 130, 246, 0.2);
-    color: #60a5fa;
-  }
-
-  .todo-badge {
-    background: rgba(16, 185, 129, 0.2);
-    color: #34d399;
-  }
-
-  .mini-equalizer {
-    display: flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 11px;
-    flex-shrink: 0;
-  }
-
-  .mini-bar {
-    width: 2px;
-    background: var(--island-accent, #3b82f6);
-    border-radius: 1px;
-    animation: eq-bounce 0.8s ease infinite alternate;
-  }
-
-  .mini-bar:nth-child(1) { height: 5px; animation-delay: 0.1s; }
-  .mini-bar:nth-child(2) { height: 11px; animation-delay: 0.3s; }
-  .mini-bar:nth-child(3) { height: 8px; animation-delay: 0.2s; }
-
-  @keyframes eq-bounce {
-    from { height: 3px; }
-    to { height: 11px; }
-  }
+  .git-dirty-badge { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+  .shelf-badge { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+  .todo-badge { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+  .focus-badge { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+  .prayer-imminent-badge { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
 
   .sidebar-status-dot {
     width: 7px;
@@ -2428,11 +2395,10 @@
   .sidebar-status-dot.state-working { background: #10b981; box-shadow: 0 0 5px #10b981; }
   .sidebar-status-dot.state-review { background: #f59e0b; box-shadow: 0 0 7px #f59e0b; animation: reviewPulse 1.2s infinite; }
 
-  /* Sidebar Footer */
   .sidebar-footer {
-    padding: 7px 10px;
-    border-top: 1px solid var(--island-border, rgba(255, 255, 255, 0.1));
-    background: var(--island-surface, rgba(0, 0, 0, 0.2));
+    padding: 6px 8px;
+    border-top: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+    background: rgba(0, 0, 0, 0.15);
     flex-shrink: 0;
   }
 
@@ -2440,7 +2406,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 5px;
   }
 
   .telemetry-chip {
@@ -2448,10 +2414,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--island-border, rgba(255, 255, 255, 0.1));
-    border-radius: 6px;
+    gap: 3px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+    border-radius: 7px;
     padding: 3px 2px;
     font-size: 9.5px;
   }

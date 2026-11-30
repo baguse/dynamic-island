@@ -23,6 +23,8 @@
   --island-card-hover: rgba(255, 255, 255, 0.09);
   --island-glow: none;
   --island-shadow: 0 8px 32px rgba(0, 0, 0, 0.75);
+  --island-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --island-rail-bg: rgba(255, 255, 255, 0.035);
 }
 
 /* Light Theme (Frosted Acrylic) */
@@ -280,6 +282,10 @@ button {
 *:focus-visible {
   outline: 2px solid var(--island-accent);
   outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Respect reduced motion preferences */
