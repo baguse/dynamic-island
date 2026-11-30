@@ -434,7 +434,7 @@ class IslandStore {
     if (this.mode === 'idle' || this.isCollapsing) {
       if (this.isMeetingActive) return 340;
       const active = this.activePillModule;
-      if (active === 'focus') return 340;
+      if (active === 'focus') return 440;
       if (active === 'agent') return 340;
       if (active === 'editor') return 340;
       if (active === 'prayer') return 330;

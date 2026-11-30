@@ -1582,14 +1582,24 @@
     letter-spacing: -0.3px;
   }
 
-  .focus-quote-text {
+  .focus-pill .focus-quote-text {
     font-size: 10px;
     color: #fbbf24;
-    max-width: 130px;
+    max-width: none;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     font-style: italic;
+  }
+
+  .focus-pill .pill-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .focus-pill .pill-media-text {
+    flex: 1;
+    min-width: 0;
   }
 
   .focus-badge {
