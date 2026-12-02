@@ -610,6 +610,10 @@ fn save_settings(
         let _ = app.emit("agent-status-change", &dev_ipc::AgentStatus::default());
         dev_ipc::write_state_to_disk(&state.dev_manager);
     }
+    if !settings.show_editor_in_pill {
+        *state.dev_manager.editor.lock().unwrap() = None;
+        dev_ipc::write_state_to_disk(&state.dev_manager);
+    }
     settings::save_settings_to_disk(&settings)?;
     // Re-register shortcuts in case they changed
     apply_global_shortcuts(&app);

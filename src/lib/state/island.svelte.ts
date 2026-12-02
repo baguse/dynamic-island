@@ -369,6 +369,7 @@ class IslandStore {
 
   get hasActiveEditor(): boolean {
     return (
+      this.settings.show_editor_in_pill &&
       this.editor !== null &&
       this.editor.state !== 'idle' &&
       !!this.editor.file_name &&
@@ -1372,6 +1373,13 @@ class IslandStore {
       };
       await this.syncNativeWindow();
     }
+    if ('show_editor_in_pill' in partial && !partial.show_editor_in_pill) {
+      if (this.mode === 'editor') {
+        await this.collapse();
+      }
+      this.editor = null;
+      await this.syncNativeWindow();
+    }
     if ('top_margin' in partial || 'horizontal_position' in partial || 'x_offset' in partial) {
       await this.syncNativeWindow();
     }
@@ -2140,6 +2148,10 @@ class IslandStore {
 
     try {
       this.unlistenEditor = await listen<EditorPresence>('editor-presence-change', async (event) => {
+        if (!this.settings.show_editor_in_pill) {
+          this.editor = null;
+          return;
+        }
         const wasActive = this.hasActiveEditor;
         this.editor = event.payload;
         const nowActive = this.hasActiveEditor;

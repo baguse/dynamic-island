@@ -893,6 +893,15 @@ pub fn process_ipc_message(
             state,
             git_branch,
         } => {
+            let settings = crate::settings::load_settings_from_disk();
+            if !settings.show_editor_in_pill {
+                return serde_json::json!({
+                    "ok": true,
+                    "suppressed": true,
+                    "message": "Code Editor Presence module is disabled in settings"
+                }).to_string();
+            }
+
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
