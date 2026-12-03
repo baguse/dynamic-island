@@ -5,6 +5,7 @@ mod dev_ipc;
 mod drop_shelf;
 mod git;
 mod hardware;
+mod lyrics;
 mod media;
 mod settings;
 mod system;
@@ -520,6 +521,37 @@ fn media_next() -> Result<(), String> {
 #[tauri::command]
 fn media_previous() -> Result<(), String> {
     media::previous()
+}
+
+#[tauri::command]
+async fn get_track_lyrics(
+    title: String,
+    artist: String,
+    album: Option<String>,
+    duration_ms: Option<u64>,
+) -> Result<Option<lyrics::TrackLyrics>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        lyrics::fetch_track_lyrics(&title, &artist, album.as_deref(), duration_ms)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn search_track_lyrics(query: String) -> Result<Vec<lyrics::LyricsSearchCandidate>, String> {
+    tauri::async_runtime::spawn_blocking(move || lyrics::search_track_lyrics(&query))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn set_manual_track_lyrics(
+    title: String,
+    artist: String,
+    lyrics: lyrics::TrackLyrics,
+) -> Result<(), String> {
+    lyrics::cache_manual_lyrics(&title, &artist, lyrics);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1398,6 +1430,9 @@ pub fn run() {
             media_play_pause,
             media_next,
             media_previous,
+            get_track_lyrics,
+            search_track_lyrics,
+            set_manual_track_lyrics,
             trigger_notification,
             get_dev_status,
             set_agent_status,

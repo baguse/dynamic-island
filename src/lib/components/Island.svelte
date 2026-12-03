@@ -631,14 +631,25 @@
           </div>
         </div>
       {:else if islandState.activePillModule === 'media' && media}
-        <!-- Compact Pill with Media Controls -->
-        <div class="pill-content media-pill">
+        <!-- Compact Pill with Media Controls (+ Optional 2-Line Live Lyrics) -->
+        {@const pillLyric = settings.show_lyrics_in_pill && islandState.isPlaying ? islandState.activeLyricText : null}
+        {@const nextPillLyric = pillLyric ? islandState.nextLyricText : null}
+        <div class="pill-content media-pill" class:has-lyric={!!pillLyric}>
           <div class="pill-left">
             <PixelMascot size="sm" />
             <AudioEqualizer size="sm" isPlaying={islandState.isPlaying} />
             <div class="pill-media-text">
               <span class="pill-track-title">{media.title}</span>
-              <span class="pill-track-artist">{media.artist}</span>
+              {#if pillLyric}
+                <div class="pill-lyric-stack">
+                  <span class="pill-lyric-line" title={pillLyric}>♪ {pillLyric}</span>
+                  {#if nextPillLyric}
+                    <span class="pill-lyric-next" title={nextPillLyric}>{nextPillLyric}</span>
+                  {/if}
+                </div>
+              {:else}
+                <span class="pill-track-artist">{media.artist}</span>
+              {/if}
             </div>
           </div>
 
@@ -1673,6 +1684,54 @@
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 90px;
+  }
+
+  .media-pill.has-lyric .pill-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .media-pill.has-lyric .pill-media-text {
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+  }
+
+  .media-pill.has-lyric .pill-track-title {
+    max-width: 95px;
+    font-size: 11px;
+    opacity: 0.78;
+    flex-shrink: 0;
+  }
+
+  .pill-lyric-stack {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    gap: 1px;
+  }
+
+  .media-pill.has-lyric .pill-lyric-line {
+    max-width: none;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #93c5fd;
+    font-style: italic;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pill-lyric-next {
+    font-size: 9.5px;
+    line-height: 1.2;
+    color: var(--island-text-muted, #6b7280);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.85;
   }
 
   .pill-quick-ctrl {

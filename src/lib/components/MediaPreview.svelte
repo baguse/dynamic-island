@@ -3,9 +3,71 @@
   import MediaCompanion from './MediaCompanion.svelte';
   import AudioEqualizer from './AudioEqualizer.svelte';
   import { islandState } from '../state/island.svelte';
+  import type { LyricsSearchCandidate } from '../types';
 
   const media = $derived(islandState.currentMedia);
   const showCompanion = $derived(islandState.settings.show_media_companion ?? true);
+  const showLyrics = $derived(islandState.settings.show_lyrics_in_media ?? true);
+  const lyrics = $derived(islandState.currentLyrics);
+  const isLyricsLoading = $derived(islandState.isLyricsLoading);
+  const activeLyricIdx = $derived(islandState.activeLyricIndex);
+
+  let lyricsContainer = $state<HTMLElement | null>(null);
+  let showLyricSearch = $state(false);
+  let searchQuery = $state('');
+  let searchResults = $state<LyricsSearchCandidate[]>([]);
+  let isSearching = $state(false);
+  let searchError = $state('');
+
+  function toggleLyricSearch(e?: MouseEvent) {
+    e?.stopPropagation();
+    showLyricSearch = !showLyricSearch;
+    if (showLyricSearch) {
+      const m = islandState.currentMedia;
+      searchQuery = m
+        ? `${m.artist && m.artist !== 'Unknown Artist' ? m.artist + ' ' : ''}${m.title}`.trim()
+        : '';
+      searchError = '';
+      if (searchQuery && searchResults.length === 0) {
+        runLyricSearch();
+      }
+    }
+  }
+
+  async function runLyricSearch(e?: Event) {
+    e?.preventDefault();
+    e?.stopPropagation();
+    const q = searchQuery.trim();
+    if (!q) return;
+    isSearching = true;
+    searchError = '';
+    try {
+      searchResults = await islandState.searchLyrics(q);
+      if (searchResults.length === 0) {
+        searchError = 'No matching lyrics found.';
+      }
+    } catch {
+      searchError = 'Failed to search lyrics.';
+    } finally {
+      isSearching = false;
+    }
+  }
+
+  async function pickSearchCandidate(cand: LyricsSearchCandidate, e: MouseEvent) {
+    e.stopPropagation();
+    await islandState.selectManualLyrics(cand);
+    showLyricSearch = false;
+    searchResults = [];
+  }
+
+  $effect(() => {
+    const idx = activeLyricIdx;
+    if (!lyricsContainer || idx < 0) return;
+    const el = lyricsContainer.querySelector(`[data-lyric-idx="${idx}"]`) as HTMLElement | null;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
 
   function formatTime(ms: number | null | undefined): string {
     if (!ms || ms <= 0) return '0:00';
@@ -45,6 +107,15 @@
 
 <div class="media-preview-wrapper">
   <IslandHeader title={media?.player_name ? `${media.player_name}` : 'Now Playing'}>
+    <button
+      type="button"
+      class="companion-toggle-btn"
+      class:active={showLyrics}
+      onclick={() => islandState.updateSettings({ show_lyrics_in_media: !showLyrics })}
+      title={showLyrics ? 'Hide Synced Lyrics' : 'Show Synced Lyrics'}
+    >
+      {showLyrics ? 'Lyrics: ON' : 'Lyrics: OFF'}
+    </button>
     <button
       type="button"
       class="companion-toggle-btn"
@@ -172,6 +243,116 @@
         >
           Back to Overview
         </button>
+      {/if}
+    </div>
+  {/if}
+
+  {#if media && showLyrics}
+    <div class="lyrics-section" bind:this={lyricsContainer}>
+      <div class="lyrics-toolbar">
+        {#if !showLyricSearch && lyrics?.synced}
+          <button
+            type="button"
+            class="lyrics-tool-btn"
+            onclick={(e) => { e.stopPropagation(); islandState.adjustLyricsOffset(-500); }}
+            title="Delay lyrics by 0.5s (-0.5s)"
+          >
+            -0.5s
+          </button>
+          {#if islandState.lyricsOffsetMs !== 0}
+            <button
+              type="button"
+              class="lyrics-tool-btn offset-badge tabular-nums"
+              onclick={(e) => { e.stopPropagation(); islandState.resetLyricsOffset(); }}
+              title="Click to reset lyric sync offset"
+            >
+              {islandState.lyricsOffsetMs > 0 ? '+' : ''}{(islandState.lyricsOffsetMs / 1000).toFixed(1)}s
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="lyrics-tool-btn"
+            onclick={(e) => { e.stopPropagation(); islandState.adjustLyricsOffset(500); }}
+            title="Advance lyrics by 0.5s (+0.5s)"
+          >
+            +0.5s
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="lyrics-search-toggle"
+          class:active={showLyricSearch}
+          onclick={toggleLyricSearch}
+          title={showLyricSearch ? 'Close lyrics search' : 'Search lyrics manually'}
+          aria-label="Search lyrics manually"
+        >
+          {showLyricSearch ? '✕' : '🔍'}
+        </button>
+      </div>
+
+      {#if showLyricSearch}
+        <form class="lyrics-search-form" onsubmit={runLyricSearch}>
+          <input
+            type="text"
+            class="lyrics-search-input"
+            bind:value={searchQuery}
+            placeholder="Song title or artist..."
+            onclick={(e) => e.stopPropagation()}
+          />
+          <button type="submit" class="lyrics-search-btn" disabled={isSearching}>
+            {isSearching ? '...' : 'Search'}
+          </button>
+        </form>
+
+        {#if searchError}
+          <div class="lyrics-status">{searchError}</div>
+        {:else if searchResults.length > 0}
+          <div class="lyrics-results-list">
+            {#each searchResults as cand (cand.id)}
+              <button
+                type="button"
+                class="lyrics-result-item"
+                onclick={(e) => pickSearchCandidate(cand, e)}
+              >
+                <div class="result-meta">
+                  <span class="result-title">{cand.track_name}</span>
+                  <span class="result-artist">
+                    {cand.artist_name}{cand.duration_sec ? ` • ${Math.floor(cand.duration_sec / 60)}:${String(cand.duration_sec % 60).padStart(2, '0')}` : ''}
+                  </span>
+                </div>
+                <span class="result-badge" class:synced={cand.lyrics.synced}>
+                  {cand.lyrics.synced ? 'SYNCED' : cand.lyrics.instrumental ? 'INST' : 'PLAIN'}
+                </span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      {:else if isLyricsLoading}
+        <div class="lyrics-status">Searching synced lyrics...</div>
+      {:else if lyrics?.instrumental}
+        <div class="lyrics-status">♪ Instrumental Track ♪</div>
+      {:else if lyrics?.synced && lyrics.lines.length > 0}
+        <div class="lyrics-lines">
+          {#each lyrics.lines as line, idx (idx)}
+            <p
+              class="lyric-line"
+              class:active={idx === activeLyricIdx}
+              class:past={activeLyricIdx >= 0 && idx < activeLyricIdx}
+              data-lyric-idx={idx}
+            >
+              {line.text}
+            </p>
+          {/each}
+        </div>
+      {:else if lyrics?.plain_lyrics}
+        <div class="lyrics-plain">{lyrics.plain_lyrics}</div>
+      {:else}
+        <div class="lyrics-status">
+          <span>No lyrics found for this track</span>
+          <button type="button" class="lyrics-manual-link" onclick={toggleLyricSearch}>
+            Search manually
+          </button>
+        </div>
       {/if}
     </div>
   {/if}
@@ -411,5 +592,245 @@
 
   .btn-back-overview:hover {
     background: rgba(255, 255, 255, 0.16);
+  }
+
+  /* Stacked Synced Lyrics Panel */
+  .lyrics-section {
+    position: relative;
+    margin-top: 10px;
+    padding: 10px 12px;
+    max-height: 128px;
+    overflow-y: auto;
+    border-radius: 10px;
+    background: var(--island-card-bg, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+    text-align: center;
+    contain: layout style paint;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
+  .lyrics-toolbar {
+    position: sticky;
+    top: 0;
+    float: right;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .lyrics-tool-btn {
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--island-text-muted, #6b7280);
+    font-size: 9px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .lyrics-tool-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--island-text-primary, #ffffff);
+  }
+
+  .lyrics-tool-btn.offset-badge {
+    background: rgba(59, 130, 246, 0.2);
+    border-color: rgba(59, 130, 246, 0.35);
+    color: #93c5fd;
+  }
+
+  .lyrics-search-toggle {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--island-text-secondary, #9ca3af);
+    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .lyrics-search-toggle:hover,
+  .lyrics-search-toggle.active {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: rgba(59, 130, 246, 0.4);
+    color: #93c5fd;
+  }
+
+  .lyrics-search-form {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding-right: 28px;
+  }
+
+  .lyrics-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.14));
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--island-text-primary, #ffffff);
+    font-size: 11px;
+    outline: none;
+  }
+
+  .lyrics-search-input:focus {
+    border-color: var(--island-accent, #3b82f6);
+  }
+
+  .lyrics-search-btn {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    background: rgba(59, 130, 246, 0.25);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    color: #93c5fd;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lyrics-search-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .lyrics-results-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+  }
+
+  .lyrics-result-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+
+  .lyrics-result-item:hover {
+    background: rgba(59, 130, 246, 0.16);
+    border-color: rgba(59, 130, 246, 0.35);
+  }
+
+  .result-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .result-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--island-text-primary, #ffffff);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result-artist {
+    font-size: 9.5px;
+    color: var(--island-text-muted, #6b7280);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result-badge {
+    font-size: 8.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--island-text-secondary, #9ca3af);
+    flex-shrink: 0;
+  }
+
+  .result-badge.synced {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34d399;
+  }
+
+  .lyrics-manual-link {
+    margin-left: 6px;
+    color: #60a5fa;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .lyrics-section::-webkit-scrollbar {
+    width: 3px;
+  }
+
+  .lyrics-section::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 3px;
+  }
+
+  .lyrics-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 4px 0;
+  }
+
+  .lyric-line {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--island-text-muted, #6b7280);
+    transition: color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+    opacity: 0.72;
+  }
+
+  .lyric-line.past {
+    opacity: 0.45;
+  }
+
+  .lyric-line.active {
+    color: var(--island-text-primary, #ffffff);
+    font-size: 12.5px;
+    font-weight: 700;
+    opacity: 1;
+    text-shadow: 0 0 10px rgba(59, 130, 246, 0.4);
+  }
+
+  .lyrics-plain {
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--island-text-secondary, #9ca3af);
+    white-space: pre-wrap;
+    text-align: left;
+  }
+
+  .lyrics-status {
+    font-size: 11px;
+    color: var(--island-text-muted, #6b7280);
+    padding: 8px 0;
+    font-style: italic;
   }
 </style>

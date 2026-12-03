@@ -5,6 +5,8 @@ import {
   type IslandMode,
   type IslandDimensions,
   type MediaMetadata,
+  type TrackLyrics,
+  type LyricsSearchCandidate,
   type NotificationItem,
   type MonitorInfo,
   type SystemTelemetry,
@@ -106,6 +108,8 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   media_companion_path: null,
   media_companion_style: 'vinyl',
   equalizer_style: 'bars',
+  show_lyrics_in_media: true,
+  show_lyrics_in_pill: true,
   ambient_sky_enabled: true,
   ambient_sky_theme: 'auto',
   ambient_sky_intensity: 'subtle',
@@ -165,6 +169,15 @@ class IslandStore {
   private collapseAnimationTimer: ReturnType<typeof setTimeout> | null = null;
   private expandAnimationTimer: ReturnType<typeof setTimeout> | null = null;
   currentMedia = $state<MediaMetadata | null>(null);
+  currentLyrics = $state<TrackLyrics | null>(null);
+  isLyricsLoading = $state<boolean>(false);
+  interpolatedMediaMs = $state<number>(0);
+  lyricsOffsetMs = $state<number>(0);
+  private lastLyricsTrackKey = '';
+  private lyricsPosTimer: ReturnType<typeof setInterval> | null = null;
+  private lastMediaAnchorTime = 0;
+  private lastMediaAnchorPosMs = 0;
+  private lastReportedMprisPosMs = -1;
   weather = $state<WeatherData | null>(null);
   isWeatherLoading = $state<boolean>(false);
   audioSpectrum = $state<AudioSpectrumData>({
@@ -216,6 +229,39 @@ class IslandStore {
 
   get isMeetingActive(): boolean {
     return this.meeting?.is_active ?? false;
+  }
+
+  get activeLyricIndex(): number {
+    if (!this.currentLyrics?.synced || this.currentLyrics.lines.length === 0) {
+      return -1;
+    }
+    const pos = Math.max(0, this.interpolatedMediaMs + this.lyricsOffsetMs);
+    const lines = this.currentLyrics.lines;
+    let lo = 0;
+    let hi = lines.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (lines[mid].time_ms <= pos + 150) {
+        ans = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return ans;
+  }
+
+  get activeLyricText(): string | null {
+    const idx = this.activeLyricIndex;
+    if (idx < 0 || !this.currentLyrics?.lines[idx]) return null;
+    return this.currentLyrics.lines[idx].text;
+  }
+
+  get nextLyricText(): string | null {
+    const idx = this.activeLyricIndex;
+    if (idx < 0 || !this.currentLyrics?.lines[idx + 1]) return null;
+    return this.currentLyrics.lines[idx + 1].text;
   }
 
   get meetingFormattedDuration(): string {
@@ -440,7 +486,10 @@ class IslandStore {
       if (active === 'editor') return 340;
       if (active === 'prayer') return 330;
       if (active === 'build') return 330;
-      if (active === 'media') return 330;
+      if (active === 'media') {
+        const hasPillLyrics = !!(this.settings.show_lyrics_in_pill && this.isPlaying && this.activeLyricText);
+        return hasPillLyrics ? 540 : 330;
+      }
       if (active === 'git') return 330;
       if (this.isMicMuted && this.settings.show_mic_in_pill) return 320;
       if (this.nextPrayer && this.settings.show_prayer_in_pill) return 330;
@@ -1381,6 +1430,14 @@ class IslandStore {
       this.editor = null;
       await this.syncNativeWindow();
     }
+    if ('show_lyrics_in_pill' in partial || 'show_lyrics_in_media' in partial) {
+      if ((this.settings.show_lyrics_in_media || this.settings.show_lyrics_in_pill) && this.currentMedia) {
+        this.fetchLyricsForTrack(this.currentMedia);
+      }
+      if (this.mode === 'idle') {
+        await this.syncNativeWindow();
+      }
+    }
     if ('top_margin' in partial || 'horizontal_position' in partial || 'x_offset' in partial) {
       await this.syncNativeWindow();
     }
@@ -2034,7 +2091,7 @@ class IslandStore {
     try {
       const initial = await invoke<MediaMetadata | null>('get_media_status');
       if (initial) {
-        this.currentMedia = initial;
+        this.handleMediaUpdate(initial);
         if (this.mode === 'idle') {
           await this.syncNativeWindow();
         }
@@ -2051,11 +2108,13 @@ class IslandStore {
       this.unlistenMedia = await listen<MediaMetadata | null>(
         'media-status-change',
         async (event) => {
+          const prevWidth = this.targetWidth;
           const wasActive = this.hasActiveMedia;
-          this.currentMedia = event.payload;
+          this.handleMediaUpdate(event.payload);
           const nowActive = this.hasActiveMedia;
+          const nextWidth = this.targetWidth;
 
-          if (this.mode === 'idle' && wasActive !== nowActive) {
+          if (this.mode === 'idle' && (wasActive !== nowActive || prevWidth !== nextWidth)) {
             await this.syncNativeWindow();
           }
         }
@@ -2503,9 +2562,137 @@ class IslandStore {
       this.unlistenFocus = null;
     }
     this.stopFocusInterval();
+    this.stopLyricsPosTimer();
     if (this.notificationTimeout) {
       clearTimeout(this.notificationTimeout);
       this.notificationTimeout = null;
+    }
+  }
+
+  private stopLyricsPosTimer() {
+    if (this.lyricsPosTimer) {
+      clearInterval(this.lyricsPosTimer);
+      this.lyricsPosTimer = null;
+    }
+  }
+
+  private handleMediaUpdate(meta: MediaMetadata | null) {
+    this.currentMedia = meta;
+    if (!meta || meta.status === 'Stopped') {
+      this.stopLyricsPosTimer();
+      this.currentLyrics = null;
+      this.lastLyricsTrackKey = '';
+      this.interpolatedMediaMs = 0;
+      this.lyricsOffsetMs = 0;
+      this.lastReportedMprisPosMs = -1;
+      return;
+    }
+
+    const key = `${meta.artist}::${meta.title}`.toLowerCase();
+    const isNewTrack = key !== this.lastLyricsTrackKey;
+    const posMs = meta.position_ms ?? 0;
+
+    if (isNewTrack) {
+      this.lastLyricsTrackKey = key;
+      this.lyricsOffsetMs = 0;
+      this.lastReportedMprisPosMs = posMs;
+      this.lastMediaAnchorPosMs = posMs;
+      this.lastMediaAnchorTime = Date.now();
+      this.interpolatedMediaMs = posMs;
+      if (this.settings.show_lyrics_in_media || this.settings.show_lyrics_in_pill) {
+        this.fetchLyricsForTrack(meta);
+      }
+    } else {
+      const currentInterp =
+        meta.status === 'Playing'
+          ? this.lastMediaAnchorPosMs + (Date.now() - this.lastMediaAnchorTime)
+          : this.interpolatedMediaMs;
+      const posChanged = posMs !== this.lastReportedMprisPosMs;
+      const largeDrift = Math.abs(currentInterp - posMs) >= 2200;
+
+      // Avoid snapping backward on stale/unchanged D-Bus position reports during playback
+      if (meta.status !== 'Playing' || posChanged || largeDrift) {
+        this.lastReportedMprisPosMs = posMs;
+        this.lastMediaAnchorPosMs = posMs;
+        this.lastMediaAnchorTime = Date.now();
+        this.interpolatedMediaMs = posMs;
+      }
+    }
+
+    if (meta.status === 'Playing') {
+      if (!this.lyricsPosTimer) {
+        this.lyricsPosTimer = setInterval(() => {
+          if (this.currentMedia?.status === 'Playing') {
+            this.interpolatedMediaMs = this.lastMediaAnchorPosMs + (Date.now() - this.lastMediaAnchorTime);
+          }
+        }, 200);
+      }
+    } else {
+      this.stopLyricsPosTimer();
+    }
+  }
+
+  adjustLyricsOffset(deltaMs: number) {
+    this.lyricsOffsetMs += deltaMs;
+  }
+
+  resetLyricsOffset() {
+    this.lyricsOffsetMs = 0;
+  }
+
+  async fetchLyricsForTrack(meta: MediaMetadata) {
+    if (!meta.title || meta.title === 'Unknown Track') {
+      this.currentLyrics = null;
+      return;
+    }
+    const reqKey = `${meta.artist}::${meta.title}`.toLowerCase();
+    this.isLyricsLoading = true;
+    try {
+      const res = await invoke<TrackLyrics | null>('get_track_lyrics', {
+        title: meta.title,
+        artist: meta.artist,
+        album: meta.album || null,
+        durationMs: meta.length_ms ?? null,
+      });
+      if (this.lastLyricsTrackKey === reqKey) {
+        this.currentLyrics = res;
+        if (this.mode === 'idle') {
+          await this.syncNativeWindow();
+        }
+      }
+    } catch (err) {
+      console.debug('Lyrics fetch note:', err);
+      if (this.lastLyricsTrackKey === reqKey) {
+        this.currentLyrics = null;
+      }
+    } finally {
+      if (this.lastLyricsTrackKey === reqKey) {
+        this.isLyricsLoading = false;
+      }
+    }
+  }
+
+  async searchLyrics(query: string): Promise<LyricsSearchCandidate[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    return await invoke<LyricsSearchCandidate[]>('search_track_lyrics', { query: trimmed });
+  }
+
+  async selectManualLyrics(candidate: LyricsSearchCandidate) {
+    this.currentLyrics = candidate.lyrics;
+    if (this.currentMedia) {
+      try {
+        await invoke('set_manual_track_lyrics', {
+          title: this.currentMedia.title,
+          artist: this.currentMedia.artist,
+          lyrics: candidate.lyrics,
+        });
+      } catch (err) {
+        console.debug('set_manual_track_lyrics note:', err);
+      }
+    }
+    if (this.mode === 'idle') {
+      await this.syncNativeWindow();
     }
   }
 

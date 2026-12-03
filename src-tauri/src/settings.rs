@@ -150,6 +150,10 @@ pub struct IslandSettings {
     #[serde(default = "default_equalizer_style")]
     pub equalizer_style: String,
     #[serde(default = "default_true")]
+    pub show_lyrics_in_media: bool,
+    #[serde(default = "default_true")]
+    pub show_lyrics_in_pill: bool,
+    #[serde(default = "default_true")]
     pub ambient_sky_enabled: bool,
     #[serde(default = "default_ambient_sky_theme")]
     pub ambient_sky_theme: String,
@@ -206,6 +210,8 @@ impl Default for IslandSettings {
             media_companion_path: None,
             media_companion_style: "vinyl".to_string(),
             equalizer_style: "bars".to_string(),
+            show_lyrics_in_media: true,
+            show_lyrics_in_pill: true,
             ambient_sky_enabled: true,
             ambient_sky_theme: "auto".to_string(),
             ambient_sky_intensity: "subtle".to_string(),

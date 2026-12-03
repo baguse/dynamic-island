@@ -768,6 +768,38 @@
         </button>
       </div>
 
+      <div class="setting-item">
+        <div class="setting-info">
+          <span class="setting-name">Show Synced Lyrics in Media Player</span>
+          <span class="setting-desc">Fetches timestamped LRC lyrics via LRCLIB</span>
+        </div>
+        <button
+          type="button"
+          class="toggle-switch"
+          class:checked={settings.show_lyrics_in_media ?? true}
+          onclick={() => islandState.updateSettings({ show_lyrics_in_media: !(settings.show_lyrics_in_media ?? true) })}
+          aria-label="Toggle lyrics in media player"
+        >
+          <span class="toggle-thumb"></span>
+        </button>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-info">
+          <span class="setting-name">Show Live Lyric in Compact Pill</span>
+          <span class="setting-desc">Expands media pill width to display the active lyric line</span>
+        </div>
+        <button
+          type="button"
+          class="toggle-switch"
+          class:checked={settings.show_lyrics_in_pill ?? true}
+          onclick={() => islandState.updateSettings({ show_lyrics_in_pill: !(settings.show_lyrics_in_pill ?? true) })}
+          aria-label="Toggle live lyric in compact pill"
+        >
+          <span class="toggle-thumb"></span>
+        </button>
+      </div>
+
       {#if settings.show_media_companion}
         <div class="setting-item">
           <div class="setting-info">

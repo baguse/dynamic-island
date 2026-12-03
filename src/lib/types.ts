@@ -85,6 +85,28 @@ export interface MediaMetadata {
   length_ms: number | null;
 }
 
+export interface LyricLine {
+  time_ms: number;
+  text: string;
+}
+
+export interface TrackLyrics {
+  track_key: string;
+  synced: boolean;
+  lines: LyricLine[];
+  plain_lyrics: string | null;
+  instrumental: boolean;
+}
+
+export interface LyricsSearchCandidate {
+  id: number;
+  track_name: string;
+  artist_name: string;
+  album_name: string | null;
+  duration_sec: number | null;
+  lyrics: TrackLyrics;
+}
+
 export interface NotificationItem {
   id: string;
   title: string;
@@ -228,6 +250,8 @@ export interface IslandSettings {
   media_companion_path?: string | null;
   media_companion_style?: 'vinyl' | 'cassette';
   equalizer_style?: 'bars' | 'wave' | 'dots';
+  show_lyrics_in_media?: boolean;
+  show_lyrics_in_pill?: boolean;
   ambient_sky_enabled?: boolean;
   ambient_sky_theme?: SkyTheme;
   ambient_sky_intensity?: SkyIntensity;
