@@ -703,8 +703,8 @@
           </div>
         </div>
       {:else}
-        <!-- Compact Idle Pill -->
-        <div class="pill-content">
+        <!-- Compact Idle Pill (Clean, max 2 badges) -->
+        <div class="pill-content idle-pill">
           <div class="pill-left">
             <PixelMascot size="sm" />
             <span class="status-dot-pulse" aria-hidden="true"></span>
@@ -712,63 +712,50 @@
           </div>
           <div class="pill-right">
             {#if isMicMuted && settings.show_mic_in_pill}
-              <span
-                class="pill-badge pill-badge-mic-muted"
-                title="Microphone is MUTED"
-              >
+              <span class="pill-badge pill-badge-mic-muted" title="Microphone is MUTED">
                 <span class="mic-dot-pulse" aria-hidden="true"></span>
-                🎤 Muted
+                Muted
               </span>
-            {/if}
-            {#if shelfCount > 0 && settings.show_shelf_in_pill}
-              <span
-                class="pill-badge pill-badge-shelf"
-                title="{shelfCount} items parked on shelf"
-              >
-                📁 {shelfCount}
-              </span>
-            {/if}
-            {#if pendingTodosCount > 0 && settings.show_todo_in_pill}
-              <span
-                class="pill-badge pill-badge-todo"
-                title="{pendingTodosCount} pending tasks to do"
-              >
-                📝 {pendingTodosCount}
-              </span>
-            {/if}
-            {#if islandState.nextPrayer && settings.show_prayer_in_pill}
-              <span
-                class="pill-badge pill-badge-prayer-idle"
-                class:imminent={islandState.isPrayerImminent}
-                title="Next: {islandState.nextPrayer.label} at {islandState.nextPrayer.time} ({islandState.nextPrayerCountdownFormatted} remaining)"
-              >
-                🕌 {islandState.nextPrayer.name} {islandState.nextPrayer.time}
-              </span>
-            {/if}
-            {#if islandState.isBatteryLow && telemetry?.battery && settings.show_battery_alert}
+            {:else if islandState.isBatteryLow && telemetry?.battery && settings.show_battery_alert}
               <span class="pill-badge pill-badge-alert" title="Battery Low">
                 🪫 {telemetry.battery.percent}%
               </span>
-            {:else if telemetry && settings.show_system_in_pill}
-              <span class="pill-badge pill-badge-sys" title="CPU: {telemetry.cpu_percent.toFixed(1)}% | RAM: {telemetry.mem_percent.toFixed(1)}%">
-                {Math.round(telemetry.cpu_percent)}% · {Math.round(telemetry.mem_percent)}%
-              </span>
-            {:else if islandState.runningDockerCount > 0 && settings.show_docker_in_pill}
-              <span class="pill-badge pill-badge-docker" title="{islandState.runningDockerCount} Docker containers running">
-                🐳 {islandState.runningDockerCount}
-              </span>
-            {:else if islandState.webPortsCount > 0 && settings.show_ports_in_pill}
-              <span class="pill-badge pill-badge-ports" title="{islandState.webPortsCount} web servers listening">
-                🌐 {islandState.webPortsCount}
-              </span>
-            {:else if !isMicMuted && shelfCount === 0}
-              {#if weather && settings.ambient_sky_enabled}
-                <span class="pill-badge pill-badge-weather" title="{weather.description || 'Weather'} • {weather.location || 'Local'}">
+            {:else}
+              {#if islandState.nextPrayer && settings.show_prayer_in_pill}
+                <span
+                  class="pill-badge pill-badge-prayer-idle tabular-nums"
+                  class:imminent={islandState.isPrayerImminent}
+                  title="Next: {islandState.nextPrayer.label} at {islandState.nextPrayer.time} ({islandState.nextPrayerCountdownFormatted} remaining)"
+                >
+                  🕌 {islandState.nextPrayer.time}
+                </span>
+              {:else if pendingTodosCount > 0 && settings.show_todo_in_pill}
+                <span class="pill-badge pill-badge-todo tabular-nums" title="{pendingTodosCount} pending tasks">
+                  📝 {pendingTodosCount}
+                </span>
+              {:else if shelfCount > 0 && settings.show_shelf_in_pill}
+                <span class="pill-badge pill-badge-shelf tabular-nums" title="{shelfCount} items on shelf">
+                  📁 {shelfCount}
+                </span>
+              {/if}
+
+              {#if telemetry && settings.show_system_in_pill}
+                <span class="pill-badge pill-badge-sys tabular-nums" title="CPU: {telemetry.cpu_percent.toFixed(1)}% | RAM: {telemetry.mem_percent.toFixed(1)}%">
+                  {Math.round(telemetry.cpu_percent)}% · {Math.round(telemetry.mem_percent)}%
+                </span>
+              {:else if weather && settings.ambient_sky_enabled}
+                <span class="pill-badge pill-badge-weather tabular-nums" title="{weather.description || 'Weather'} • {weather.location || 'Local'}">
                   <span class="pill-weather-icon">{weatherIcon}</span>
                   <span>{Math.round(weather.temp_c)}°</span>
                 </span>
-              {:else}
-                <span class="pill-badge">Idle</span>
+              {:else if islandState.runningDockerCount > 0 && settings.show_docker_in_pill}
+                <span class="pill-badge pill-badge-docker tabular-nums" title="{islandState.runningDockerCount} Docker containers running">
+                  🐳 {islandState.runningDockerCount}
+                </span>
+              {:else if islandState.webPortsCount > 0 && settings.show_ports_in_pill}
+                <span class="pill-badge pill-badge-ports tabular-nums" title="{islandState.webPortsCount} web servers listening">
+                  🌐 {islandState.webPortsCount}
+                </span>
               {/if}
             {/if}
           </div>
@@ -1335,6 +1322,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
   }
 
@@ -1358,11 +1347,15 @@
     font-weight: 600;
     color: var(--island-text-primary, #ffffff);
     letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .pill-right {
     display: flex;
     align-items: center;
+    gap: 5px;
     flex-shrink: 0;
   }
 

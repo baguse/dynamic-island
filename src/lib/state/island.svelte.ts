@@ -443,9 +443,10 @@ class IslandStore {
       if (active === 'media') return 330;
       if (active === 'git') return 330;
       if (this.isMicMuted && this.settings.show_mic_in_pill) return 320;
+      if (this.nextPrayer && this.settings.show_prayer_in_pill) return 330;
       if (this.shelfCount > 0 && this.settings.show_shelf_in_pill) return 320;
       if (this.pendingTodosCount > 0 && this.settings.show_todo_in_pill) return 320;
-      return 300;
+      return 310;
     }
     if (this.mode === 'notification') {
       return 420;
