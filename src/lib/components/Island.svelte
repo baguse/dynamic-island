@@ -791,7 +791,7 @@
               title="Previous Track"
               aria-label="Previous Track"
             >
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="19 20 9 12 19 4 19 20"></polygon>
                 <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
               </svg>
@@ -805,12 +805,12 @@
               aria-label={islandState.isPlaying ? 'Pause' : 'Play'}
             >
               {#if islandState.isPlaying}
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
                   <rect x="6" y="4" width="4" height="16" rx="1"></rect>
                   <rect x="14" y="4" width="4" height="16" rx="1"></rect>
                 </svg>
               {:else}
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="6 3 20 12 6 21 6 3"></polygon>
                 </svg>
               {/if}
@@ -822,7 +822,7 @@
               title="Next Track"
               aria-label="Next Track"
             >
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="5 4 15 12 5 20 5 4"></polygon>
                 <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
               </svg>
@@ -836,13 +836,13 @@
               aria-label={islandState.audio?.output_muted ? 'Unmute' : 'Mute'}
             >
               {#if islandState.audio?.output_muted || (islandState.audio?.output_volume ?? 50) === 0}
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                   <line x1="23" y1="9" x2="17" y2="15"></line>
                   <line x1="17" y1="9" x2="23" y2="15"></line>
                 </svg>
               {:else}
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                   <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
                 </svg>
@@ -2659,8 +2659,8 @@
     display: inline-flex;
     align-items: center;
     height: 100%;
-    gap: 1px;
-    padding: 0 4px;
+    gap: 0;
+    padding: 0 2px;
     margin-right: -6px;
     border-radius: 0;
     background: rgba(255, 255, 255, 0.05);
@@ -2669,7 +2669,7 @@
 
   .pill-media-actions.is-flush-right {
     margin-right: -12px;
-    padding-right: 10px;
+    padding-right: 7px;
     border-radius: 0 9999px 9999px 0;
   }
 
@@ -2677,11 +2677,11 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
+    width: 20px;
     height: 100%;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 5px;
     background: transparent;
     color: var(--island-text-secondary, #9ca3af);
     cursor: pointer;

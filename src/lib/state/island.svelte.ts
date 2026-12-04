@@ -527,7 +527,7 @@ class IslandStore {
       if (active === 'build') return 330;
       if (active === 'media') {
         const hasPillLyrics = !!(this.settings.show_lyrics_in_pill && this.isPlaying && this.currentLyrics?.synced && this.currentLyrics.lines.length > 0);
-        return hasPillLyrics ? 540 : 360;
+        return hasPillLyrics ? 640 : 360;
       }
       if (active === 'git') return 330;
       if (this.isMicMuted && this.settings.show_mic_in_pill) return 320;
