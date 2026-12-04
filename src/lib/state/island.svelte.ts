@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   DEFAULT_MODULE_ORDER,
@@ -1762,6 +1762,19 @@ class IslandStore {
         duration_ms: payload.durationMs,
       });
     }
+  }
+
+  get resolvedArtUrl(): string | null {
+    const raw = this.currentMedia?.art_url?.trim();
+    if (!raw) return null;
+    if (raw.startsWith('file://')) {
+      try {
+        return convertFileSrc(decodeURIComponent(raw.slice(7)));
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
   }
 
   async togglePlayPause() {

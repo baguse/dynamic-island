@@ -4,6 +4,12 @@
   import { islandState } from '../state/island.svelte';
 
   const media = $derived(islandState.currentMedia);
+  const artUrl = $derived(islandState.resolvedArtUrl);
+  let artLoadFailed = $state(false);
+  $effect(() => {
+    void artUrl;
+    artLoadFailed = false;
+  });
   const isPlaying = $derived(islandState.isPlaying);
   const companionStyle = $derived(islandState.settings.media_companion_style || 'vinyl');
   const savedPath = $derived(islandState.settings.media_companion_path);
@@ -450,13 +456,13 @@
 
             <!-- Center Artwork Label -->
             <div class="vinyl-center-label">
-              {#if media?.art_url}
+              {#if artUrl && !artLoadFailed}
                 <img
-                  src={media.art_url}
+                  src={artUrl}
                   alt="Track Label"
                   class="vinyl-artwork-img"
-                  onerror={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
+                  onerror={() => {
+                    artLoadFailed = true;
                   }}
                 />
               {/if}

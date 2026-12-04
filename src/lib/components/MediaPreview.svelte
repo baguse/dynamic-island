@@ -6,6 +6,12 @@
   import type { LyricsSearchCandidate } from '../types';
 
   const media = $derived(islandState.currentMedia);
+  const artUrl = $derived(islandState.resolvedArtUrl);
+  let artLoadFailed = $state(false);
+  $effect(() => {
+    void artUrl;
+    artLoadFailed = false;
+  });
   const showCompanion = $derived(islandState.settings.show_media_companion ?? true);
   const showLyrics = $derived(islandState.settings.show_lyrics_in_media ?? true);
   const lyrics = $derived(islandState.currentLyrics);
@@ -130,13 +136,13 @@
   {#if media}
     <div class="track-row">
       <div class="artwork-container">
-        {#if media.art_url}
+        {#if artUrl && !artLoadFailed}
           <img
-            src={media.art_url}
+            src={artUrl}
             alt="Album Art"
             class="artwork-img"
-            onerror={(e) => {
-              (e.currentTarget as HTMLElement).style.display = 'none';
+            onerror={() => {
+              artLoadFailed = true;
             }}
           />
         {/if}
