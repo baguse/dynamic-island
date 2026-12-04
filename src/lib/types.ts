@@ -17,6 +17,14 @@ export interface AgentStatus {
   is_demo?: boolean;
 }
 
+export interface AgentActivityEntry {
+  id: number;
+  time: string;
+  state: AgentState;
+  message: string;
+  task?: string | null;
+}
+
 export type BuildState = 'idle' | 'running' | 'success' | 'failed';
 
 export interface BuildStatus {

@@ -221,6 +221,46 @@
         </svg>
       </button>
     </div>
+
+    <!-- Inline Output Volume Control -->
+    <div class="volume-row">
+      <button
+        type="button"
+        class="volume-mute-btn"
+        class:muted={islandState.audio?.output_muted}
+        onclick={() => islandState.toggleOutputMute()}
+        aria-label={islandState.audio?.output_muted ? 'Unmute audio' : 'Mute audio'}
+        title={islandState.audio?.output_muted ? 'Unmute' : 'Mute'}
+      >
+        {#if islandState.audio?.output_muted || (islandState.audio?.output_volume ?? 50) === 0}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        {:else}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            {#if (islandState.audio?.output_volume ?? 50) >= 50}
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            {/if}
+          </svg>
+        {/if}
+      </button>
+      <input
+        type="range"
+        class="volume-slider"
+        min="0"
+        max="100"
+        value={islandState.audio?.output_volume ?? 50}
+        oninput={(e) => islandState.setOutputVolume(Number((e.currentTarget as HTMLInputElement).value))}
+        aria-label="Output volume"
+      />
+      <span class="volume-pct">
+        {islandState.audio?.output_muted ? 'Muted' : `${islandState.audio?.output_volume ?? 50}%`}
+      </span>
+    </div>
   {:else}
     <!-- No Active Player State -->
     <div class="empty-media">
@@ -832,5 +872,72 @@
     color: var(--island-text-muted, #6b7280);
     padding: 8px 0;
     font-style: italic;
+  }
+
+  .volume-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .volume-mute-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--island-text-secondary, #9ca3af);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .volume-mute-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+
+  .volume-mute-btn.muted {
+    color: #f87171;
+  }
+
+  .volume-slider {
+    flex: 1;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .volume-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #60a5fa;
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+  }
+
+  .volume-pct {
+    min-width: 36px;
+    text-align: right;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--island-text-secondary, #9ca3af);
   }
 </style>

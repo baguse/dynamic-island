@@ -11,6 +11,7 @@ import {
   type MonitorInfo,
   type SystemTelemetry,
   type AgentStatus,
+  type AgentActivityEntry,
   type BuildStatus,
   type DevStatusPayload,
   type IslandSettings,
@@ -194,6 +195,11 @@ class IslandStore {
     message: 'Ready for your next task',
     is_demo: false,
   });
+  agentTimeline = $state<AgentActivityEntry[]>([]);
+  agentStartedAt = $state<number | null>(null);
+  agentElapsedSeconds = $state<number>(0);
+  private agentElapsedTimer: ReturnType<typeof setInterval> | null = null;
+  private agentActivityCounter = 0;
   build = $state<BuildStatus>({
     command: '',
     state: 'idle',
@@ -463,18 +469,51 @@ class IslandStore {
     return result;
   }
 
-  get activePillModule(): ModuleKey | null {
-    if (this.isMeetingActive) return null; // Meeting capsule takes highest priority in pill
-    if (this.isFocusActive && this.settings.show_focus_in_pill !== false) return 'focus';
-    for (const key of this.moduleOrder) {
-      if (key === 'build' && this.hasActiveBuild && this.settings.show_build_in_pill) return 'build';
-      if (key === 'agent' && this.hasActiveAgent) return 'agent';
-      if (key === 'media' && this.hasActiveMedia && this.settings.show_media_in_pill) return 'media';
-      if (key === 'git' && this.hasActiveGit && this.settings.show_git_in_pill) return 'git';
-      if (key === 'editor' && this.hasActiveEditor && this.settings.show_editor_in_pill) return 'editor';
-      if (key === 'prayer' && this.isPrayerImminent && this.settings.show_prayer_in_pill) return 'prayer';
+  pinnedPillModule = $state<ModuleKey | null>(null);
+
+  get activePillModules(): ModuleKey[] {
+    if (this.isMeetingActive) return [];
+    const list: ModuleKey[] = [];
+    const pushUnique = (k: ModuleKey) => {
+      if (!list.includes(k)) list.push(k);
+    };
+
+    // Urgent approval-required AI Agent always takes top priority
+    if (this.hasActiveAgent && this.agent.state === 'review') {
+      pushUnique('agent');
     }
-    return null;
+    if (this.isFocusActive && this.settings.show_focus_in_pill !== false) {
+      pushUnique('focus');
+    }
+    for (const key of this.moduleOrder) {
+      if (key === 'build' && this.hasActiveBuild && this.settings.show_build_in_pill) pushUnique('build');
+      if (key === 'agent' && this.hasActiveAgent) pushUnique('agent');
+      if (key === 'media' && this.hasActiveMedia && this.settings.show_media_in_pill) pushUnique('media');
+      if (key === 'git' && this.hasActiveGit && this.settings.show_git_in_pill) pushUnique('git');
+      if (key === 'editor' && this.hasActiveEditor && this.settings.show_editor_in_pill) pushUnique('editor');
+      if (key === 'prayer' && this.isPrayerImminent && this.settings.show_prayer_in_pill) pushUnique('prayer');
+    }
+    return list;
+  }
+
+  get activePillModule(): ModuleKey | null {
+    const list = this.activePillModules;
+    if (list.length === 0) return null;
+    if (this.pinnedPillModule && list.includes(this.pinnedPillModule)) {
+      return this.pinnedPillModule;
+    }
+    return list[0];
+  }
+
+  async cycleActivePillModule(direction: 1 | -1 = 1) {
+    this.cancelHoverExpand(900);
+    const list = this.activePillModules;
+    if (list.length <= 1) return;
+    const current = this.activePillModule;
+    const idx = current ? list.indexOf(current) : 0;
+    const next = list[(idx + direction + list.length) % list.length];
+    this.pinnedPillModule = next;
+    await this.syncNativeWindow();
   }
 
   get targetWidth(): number {
@@ -487,8 +526,8 @@ class IslandStore {
       if (active === 'prayer') return 330;
       if (active === 'build') return 330;
       if (active === 'media') {
-        const hasPillLyrics = !!(this.settings.show_lyrics_in_pill && this.isPlaying && this.activeLyricText);
-        return hasPillLyrics ? 540 : 330;
+        const hasPillLyrics = !!(this.settings.show_lyrics_in_pill && this.isPlaying && this.currentLyrics?.synced && this.currentLyrics.lines.length > 0);
+        return hasPillLyrics ? 540 : 360;
       }
       if (active === 'git') return 330;
       if (this.isMicMuted && this.settings.show_mic_in_pill) return 320;
@@ -1488,6 +1527,21 @@ class IslandStore {
 
   // --- Hover Expand & Lost Focus Minimization ---
 
+  private suppressHoverExpandUntil = 0;
+
+  private scheduleHoverExpand() {
+    if (!this.settings.hover_expand_enabled || this.mode !== 'idle') return;
+    if (Date.now() < this.suppressHoverExpandUntil) return;
+    if (this.hoverExpandTimeout) {
+      clearTimeout(this.hoverExpandTimeout);
+    }
+    this.hoverExpandTimeout = setTimeout(() => {
+      if (this.mode === 'idle' && this.isCursorOverSurface && Date.now() >= this.suppressHoverExpandUntil) {
+        this.expand();
+      }
+    }, this.settings.hover_delay_ms);
+  }
+
   handleSurfacePointerEnter() {
     this.isHovered = true;
     if (this.leaveCollapseTimeout) {
@@ -1496,16 +1550,7 @@ class IslandStore {
     }
 
     if (this.mode === 'idle') {
-      if (this.settings.hover_expand_enabled) {
-        if (this.hoverExpandTimeout) {
-          clearTimeout(this.hoverExpandTimeout);
-        }
-        this.hoverExpandTimeout = setTimeout(() => {
-          if (this.mode === 'idle' && this.isCursorOverSurface) {
-            this.expand();
-          }
-        }, this.settings.hover_delay_ms);
-      }
+      this.scheduleHoverExpand();
     } else {
       this.resetInactivityTimer();
     }
@@ -1517,10 +1562,24 @@ class IslandStore {
       clearTimeout(this.leaveCollapseTimeout);
       this.leaveCollapseTimeout = null;
     }
+    if (this.mode === 'idle') {
+      this.scheduleHoverExpand();
+      return;
+    }
     const now = Date.now();
     if (now - this.lastActivityTime > 1000) {
       this.lastActivityTime = now;
       this.resetInactivityTimer();
+    }
+  }
+
+  cancelHoverExpand(cooldownMs = 350) {
+    if (cooldownMs > 0) {
+      this.suppressHoverExpandUntil = Math.max(this.suppressHoverExpandUntil, Date.now() + cooldownMs);
+    }
+    if (this.hoverExpandTimeout) {
+      clearTimeout(this.hoverExpandTimeout);
+      this.hoverExpandTimeout = null;
     }
   }
 
@@ -2195,6 +2254,7 @@ class IslandStore {
       if (dev) {
         if (this.settings.show_agent_in_pill) {
           this.agent = dev.agent;
+          this.recordAgentActivity(dev.agent);
         }
         this.build = dev.build;
         this.checkBuildWatchdog();
@@ -2231,6 +2291,7 @@ class IslandStore {
         }
         const wasActive = this.hasActiveAgent;
         this.agent = event.payload;
+        this.recordAgentActivity(event.payload);
         const nowActive = this.hasActiveAgent;
 
         if (this.mode === 'idle' && wasActive !== nowActive) {
@@ -2563,6 +2624,7 @@ class IslandStore {
     }
     this.stopFocusInterval();
     this.stopLyricsPosTimer();
+    this.stopAgentElapsedTimer();
     if (this.notificationTimeout) {
       clearTimeout(this.notificationTimeout);
       this.notificationTimeout = null;
@@ -2574,6 +2636,63 @@ class IslandStore {
       clearInterval(this.lyricsPosTimer);
       this.lyricsPosTimer = null;
     }
+  }
+
+  private stopAgentElapsedTimer() {
+    if (this.agentElapsedTimer) {
+      clearInterval(this.agentElapsedTimer);
+      this.agentElapsedTimer = null;
+    }
+  }
+
+  private recordAgentActivity(status: AgentStatus) {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const time = `${hh}:${mm}`;
+    const last = this.agentTimeline[this.agentTimeline.length - 1];
+
+    if (
+      status.state !== 'idle' &&
+      (!last || last.message !== status.message || last.state !== status.state)
+    ) {
+      this.agentActivityCounter += 1;
+      const entry: AgentActivityEntry = {
+        id: this.agentActivityCounter,
+        time,
+        state: status.state,
+        message: status.message,
+        task: status.task,
+      };
+      this.agentTimeline = [...this.agentTimeline.slice(-19), entry];
+    }
+
+    if (status.state === 'working' || status.state === 'thinking') {
+      if (this.agentStartedAt === null) {
+        this.agentStartedAt = Date.now();
+        this.agentElapsedSeconds = 0;
+      }
+      if (!this.agentElapsedTimer) {
+        this.agentElapsedTimer = setInterval(() => {
+          if (this.agentStartedAt !== null) {
+            this.agentElapsedSeconds = Math.floor((Date.now() - this.agentStartedAt) / 1000);
+          }
+        }, 1000);
+      }
+    } else if (status.state === 'idle') {
+      this.stopAgentElapsedTimer();
+      this.agentStartedAt = null;
+      this.agentElapsedSeconds = 0;
+    } else {
+      this.stopAgentElapsedTimer();
+    }
+  }
+
+  get agentElapsedFormatted(): string {
+    const secs = this.agentElapsedSeconds;
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
   private handleMediaUpdate(meta: MediaMetadata | null) {

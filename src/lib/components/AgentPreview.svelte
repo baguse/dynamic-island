@@ -3,6 +3,9 @@
   import { islandState } from '../state/island.svelte';
 
   const agent = $derived(islandState.agent);
+  const timeline = $derived(islandState.agentTimeline);
+  const elapsedFormatted = $derived(islandState.agentElapsedFormatted);
+  const showElapsed = $derived(islandState.agentStartedAt !== null);
 
   function handleApprove(e: MouseEvent) {
     e.stopPropagation();
@@ -17,6 +20,9 @@
 
 <div class="agent-preview-wrapper">
   <IslandHeader title="AI Agent Companion">
+    {#if showElapsed}
+      <span class="agent-elapsed-chip tabular-nums" title="Elapsed active time">⏱ {elapsedFormatted}</span>
+    {/if}
     <span class="agent-header-chip state-{agent.state}">{agent.state}</span>
   </IslandHeader>
 
@@ -97,6 +103,32 @@
       <button type="button" class="btn btn-reject" onclick={handleReject}>
         ✕ Discard
       </button>
+    </div>
+  {/if}
+
+  <!-- AI Agent Activity Timeline -->
+  {#if timeline.length > 0}
+    <div class="timeline-card">
+      <div class="timeline-header">
+        <span class="timeline-title">AI Agent Activity</span>
+        <button
+          type="button"
+          class="timeline-clear-btn"
+          onclick={(e) => { e.stopPropagation(); islandState.agentTimeline = []; }}
+          title="Clear activity timeline"
+        >
+          Clear
+        </button>
+      </div>
+      <div class="timeline-list">
+        {#each [...timeline].reverse() as entry (entry.id)}
+          <div class="timeline-item">
+            <span class="timeline-time tabular-nums">{entry.time}</span>
+            <span class="timeline-dot state-{entry.state}" aria-hidden="true"></span>
+            <span class="timeline-msg" title={entry.message}>{entry.message}</span>
+          </div>
+        {/each}
+      </div>
     </div>
   {/if}
 </div>
@@ -366,5 +398,101 @@
 
   .btn-reject:hover {
     background: rgba(239, 68, 68, 0.35);
+  }
+
+  .agent-elapsed-chip {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--island-text-secondary, #9ca3af);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.1));
+    padding: 1px 7px;
+    border-radius: 9999px;
+  }
+
+  .timeline-card {
+    background: var(--island-card-bg, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .timeline-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .timeline-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--island-text-secondary, #9ca3af);
+  }
+
+  .timeline-clear-btn {
+    font-size: 9.5px;
+    color: var(--island-text-muted, #6b7280);
+    cursor: pointer;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.05);
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+
+  .timeline-clear-btn:hover {
+    color: var(--island-text-primary, #ffffff);
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .timeline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 150px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
+  .timeline-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .timeline-time {
+    font-size: 10px;
+    color: var(--island-text-muted, #6b7280);
+    flex-shrink: 0;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+  }
+
+  .timeline-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .timeline-dot.state-thinking { background: #c084fc; }
+  .timeline-dot.state-working { background: #3b82f6; }
+  .timeline-dot.state-review { background: #f59e0b; }
+  .timeline-dot.state-error { background: #ef4444; }
+  .timeline-dot.state-idle { background: #6b7280; }
+
+  .timeline-msg {
+    color: var(--island-text-primary, #f3f4f6);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
   }
 </style>

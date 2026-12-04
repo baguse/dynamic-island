@@ -175,6 +175,9 @@
   }
 
   function handleSurfaceClick(e: MouseEvent) {
+    if ((e.target as HTMLElement | null)?.closest('.pill-media-actions, .pill-cycle-btn')) {
+      return;
+    }
     if (e.altKey || e.shiftKey || justFinishedDrag || isDraggingWindow) {
       justFinishedDrag = false;
       if (isDraggingWindow) {
@@ -202,6 +205,50 @@
 
   function handleSurfacePointerMove() {
     islandState.handleSurfacePointerMove();
+  }
+
+  let lastWheelCycleAt = 0;
+  function handleCompactPillWheel(e: WheelEvent) {
+    if (islandState.mode !== 'idle' || islandState.isMeetingActive || islandState.activePillModules.length <= 1) {
+      return;
+    }
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(delta) < 4) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const now = Date.now();
+    if (now - lastWheelCycleAt < 160) return;
+    lastWheelCycleAt = now;
+    islandState.cycleActivePillModule(delta > 0 ? 1 : -1);
+  }
+
+  let lastWheelVolumeAt = 0;
+  let pillVolumeToast = $state<number | null>(null);
+  let pillVolumeToastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function handleMediaActionsWheel(e: WheelEvent) {
+    if (islandState.mode !== 'idle') return;
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(delta) < 2) return;
+    e.preventDefault();
+    e.stopPropagation();
+    islandState.cancelHoverExpand();
+    const now = Date.now();
+    if (now - lastWheelVolumeAt < 70) return;
+    lastWheelVolumeAt = now;
+    const current = islandState.audio?.output_volume ?? 50;
+    const step = delta < 0 ? 5 : -5;
+    const next = Math.max(0, Math.min(100, current + step));
+    pillVolumeToast = next;
+    islandState.cancelHoverExpand(2000);
+    if (pillVolumeToastTimer) clearTimeout(pillVolumeToastTimer);
+    pillVolumeToastTimer = setTimeout(() => {
+      pillVolumeToast = null;
+      pillVolumeToastTimer = null;
+    }, 1800);
+    if (next !== current) {
+      islandState.setOutputVolume(next);
+    }
   }
 
   function handleOpenAgent(e: MouseEvent) {
@@ -332,6 +379,31 @@
   };
 
   const activePanelTitle = $derived(MODULE_TITLES[activePanelMode] ?? 'Dynamic Island');
+
+  let collapsedCategories = $state<Record<string, boolean>>({});
+
+  function toggleCategory(cat: string, e: MouseEvent) {
+    e.stopPropagation();
+    collapsedCategories = {
+      ...collapsedCategories,
+      [cat]: !collapsedCategories[cat],
+    };
+  }
+
+  const CATEGORY_MEMBERS: Record<string, string[]> = {
+    PERSONAL: ['prayer', 'todo', 'focus'],
+    DEVELOPER: ['agent', 'git', 'editor', 'ports', 'docker'],
+    TOOLS: ['media', 'mic', 'clipboard', 'shelf'],
+  };
+
+  const sidebarGroups = $derived.by(() => {
+    return (['PERSONAL', 'DEVELOPER', 'TOOLS'] as const)
+      .map((cat) => ({
+        name: cat,
+        items: visibleRailModules.filter((k) => CATEGORY_MEMBERS[cat].includes(k)),
+      }))
+      .filter((g) => g.items.length > 0);
+  });
 
   const visibleRailModules = $derived.by(() => {
     const out: string[] = [];
@@ -569,10 +641,59 @@
               <span class="pill-track-artist focus-quote-text">{currentFunnyQuote}</span>
             </div>
           </div>
-          <div class="pill-right">
-            <span class="pill-badge pill-badge-focus">
-              {islandState.isFocusPaused ? '⏸ Paused' : 'Focus'}
-            </span>
+          <div
+            class="pill-right pill-media-actions pill-focus-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Focus session controls"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+          >
+            <button
+              type="button"
+              class="pill-action-btn pill-action-focus-toggle"
+              class:is-running={!islandState.isFocusPaused}
+              onclick={(e) => {
+                e.stopPropagation();
+                islandState.cancelHoverExpand(900);
+                if (islandState.isFocusPaused) islandState.resumeFocus();
+                else islandState.pauseFocus();
+              }}
+              title={islandState.isFocusPaused ? 'Resume Focus' : 'Pause Focus'}
+              aria-label={islandState.isFocusPaused ? 'Resume Focus' : 'Pause Focus'}
+            >
+              {#if islandState.isFocusPaused}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="6 3 20 12 6 21 6 3"></polygon>
+                </svg>
+              {:else}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                  <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                </svg>
+              {/if}
+            </button>
+            <button
+              type="button"
+              class="pill-action-btn pill-action-text"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.extendFocus(5); }}
+              title="Add 5 minutes"
+              aria-label="Add 5 minutes"
+            >
+              +5m
+            </button>
+            <button
+              type="button"
+              class="pill-action-btn pill-action-stop"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.stopFocus(true); }}
+              title="Stop Focus Session"
+              aria-label="Stop Focus Session"
+            >
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+              </svg>
+            </button>
           </div>
         </div>
       {:else if islandState.activePillModule === 'prayer' && islandState.nextPrayer}
@@ -653,10 +774,83 @@
             </div>
           </div>
 
-          <div class="pill-right">
-            <span class="pill-badge pill-badge-media">
-              {islandState.isPlaying ? '▶ Playing' : '⏸ Paused'}
-            </span>
+          <div
+            class="pill-right pill-media-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Media playback controls"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+            onwheel={handleMediaActionsWheel}
+          >
+            <button
+              type="button"
+              class="pill-action-btn"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.previousTrack(); }}
+              title="Previous Track"
+              aria-label="Previous Track"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="pill-action-btn pill-action-play"
+              class:is-playing={islandState.isPlaying}
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.togglePlayPause(); }}
+              title={islandState.isPlaying ? 'Pause' : 'Play'}
+              aria-label={islandState.isPlaying ? 'Pause' : 'Play'}
+            >
+              {#if islandState.isPlaying}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                  <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                </svg>
+              {:else}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="6 3 20 12 6 21 6 3"></polygon>
+                </svg>
+              {/if}
+            </button>
+            <button
+              type="button"
+              class="pill-action-btn"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.nextTrack(); }}
+              title="Next Track"
+              aria-label="Next Track"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></line>
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="pill-action-btn"
+              class:is-muted={islandState.audio?.output_muted}
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.toggleOutputMute(); }}
+              title={islandState.audio?.output_muted ? 'Unmute' : 'Mute'}
+              aria-label={islandState.audio?.output_muted ? 'Unmute' : 'Mute'}
+            >
+              {#if islandState.audio?.output_muted || (islandState.audio?.output_volume ?? 50) === 0}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <line x1="23" y1="9" x2="17" y2="15"></line>
+                  <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+              {:else}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+              {/if}
+            </button>
+            {#if pillVolumeToast !== null}
+              <span class="pill-volume-toast tabular-nums">{pillVolumeToast}%</span>
+            {/if}
           </div>
         </div>
       {:else if islandState.activePillModule === 'git'}
@@ -772,6 +966,23 @@
           </div>
         </div>
       {/if}
+
+      {#if !islandState.isMeetingActive && islandState.activePillModules.length > 1}
+        {@const activeIdx = islandState.activePillModule ? islandState.activePillModules.indexOf(islandState.activePillModule) : 0}
+        <button
+          type="button"
+          class="pill-cycle-btn tabular-nums"
+          onmouseenter={() => islandState.cancelHoverExpand()}
+          onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(); }}
+          onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(); }}
+          onwheel={handleCompactPillWheel}
+          onclick={(e) => { e.stopPropagation(); islandState.cycleActivePillModule(); }}
+          title="Switch active pill ({activeIdx + 1} of {islandState.activePillModules.length})"
+          aria-label="Switch active activity"
+        >
+          {activeIdx + 1}/{islandState.activePillModules.length} ↻
+        </button>
+      {/if}
     </div>
   {/if}
 
@@ -855,10 +1066,22 @@
 
           <!-- Main Area: Modern Glass Sidebar + Detail Pane -->
           <div class="dashboard-body">
-            <!-- Left Glass Navigation Sidebar (224px) -->
+            <!-- Left Glass Navigation Sidebar (236px) -->
             <aside class="dashboard-sidebar" aria-label="Module Navigation">
               <nav class="sidebar-nav">
-                {#each visibleRailModules as modKey (modKey)}
+                {#each sidebarGroups as group (group.name)}
+                  <button
+                    type="button"
+                    class="sidebar-cat-header"
+                    onclick={(e) => toggleCategory(group.name, e)}
+                    aria-expanded={!collapsedCategories[group.name]}
+                  >
+                    <span>{group.name}</span>
+                    <span class="cat-chevron" class:collapsed={collapsedCategories[group.name]}>▾</span>
+                  </button>
+
+                  {#if !collapsedCategories[group.name]}
+                    {#each group.items as modKey (modKey)}
                   {@const isActive = (modKey === 'mic' ? activePanelMode === 'hardware' : activePanelMode === modKey)}
                   <button
                     type="button"
@@ -973,9 +1196,12 @@
                       <span class="sidebar-badge prayer-imminent-badge">Soon</span>
                     {/if}
                   </button>
+                    {/each}
+                  {/if}
                 {/each}
 
                 <div class="sidebar-section-divider"></div>
+                <div class="sidebar-cat-label">SYSTEM</div>
 
                 <button
                   type="button"
@@ -1392,8 +1618,10 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     height: 100%;
+    gap: 8px;
   }
 
   .pill-media-main-btn {
@@ -1459,6 +1687,7 @@
     border-radius: 9999px;
     background: rgba(255, 255, 255, 0.08);
     color: var(--island-text-secondary, #9ca3af);
+    white-space: nowrap;
   }
 
   .pill-badge-alert {
@@ -2386,9 +2615,9 @@
     overflow: hidden;
   }
 
-  /* Modern Floating Glass Sidebar (224px) */
+  /* Modern Floating Glass Sidebar (236px) */
   .dashboard-sidebar {
-    width: 224px;
+    width: 236px;
     flex-shrink: 0;
     margin: 8px 0 8px 8px;
     border-radius: 14px;
@@ -2398,6 +2627,160 @@
     background: var(--island-rail-bg, rgba(255, 255, 255, 0.035));
     overflow: hidden;
     box-sizing: border-box;
+  }
+
+  .pill-cycle-btn {
+    margin-left: 6px;
+    margin-right: -12px;
+    height: 100%;
+    padding: 0 10px 0 7px;
+    border: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 0 9999px 9999px 0;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--island-text-secondary, #9ca3af);
+    font-size: 9px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .pill-cycle-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+  }
+
+  .pill-media-actions {
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    gap: 1px;
+    padding: 0 4px;
+    margin-right: -6px;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.05);
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .pill-media-actions.is-flush-right {
+    margin-right: -12px;
+    padding-right: 10px;
+    border-radius: 0 9999px 9999px 0;
+  }
+
+  .pill-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--island-text-secondary, #9ca3af);
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+  }
+
+  .pill-action-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+
+  .pill-action-btn:active {
+    transform: scale(0.9);
+  }
+
+  .pill-action-btn.pill-action-play.is-playing {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34d399;
+  }
+
+  .pill-action-btn.pill-action-play.is-playing:hover {
+    background: rgba(16, 185, 129, 0.34);
+    color: #6ee7b7;
+  }
+
+  .pill-action-btn.is-muted {
+    color: #f87171;
+  }
+
+  .pill-action-btn.pill-action-focus-toggle.is-running {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fbbf24;
+  }
+
+  .pill-action-btn.pill-action-focus-toggle.is-running:hover {
+    background: rgba(245, 158, 11, 0.32);
+    color: #fde68a;
+  }
+
+  .pill-action-btn.pill-action-text {
+    width: 30px;
+    font-size: 9.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pill-action-btn.pill-action-stop:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+  }
+
+  .pill-volume-toast {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.18);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    border-radius: 9999px;
+    padding: 1px 5px;
+    margin-left: 2px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .sidebar-cat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 4px 8px 2px 8px;
+    margin-top: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--island-text-muted, #6b7280);
+    cursor: pointer;
+    text-align: left;
+    transition: color 0.14s ease;
+  }
+
+  .sidebar-cat-header:hover {
+    color: var(--island-text-secondary, #9ca3af);
+  }
+
+  .sidebar-cat-label {
+    padding: 2px 8px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--island-text-muted, #6b7280);
+  }
+
+  .cat-chevron {
+    font-size: 9px;
+    transition: transform 0.15s ease;
+  }
+
+  .cat-chevron.collapsed {
+    transform: rotate(-90deg);
   }
 
   .sidebar-nav {
@@ -2464,15 +2847,15 @@
   }
 
   .tab-icon-pill {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
     background: rgba(255, 255, 255, 0.06);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     color: var(--island-text-secondary, #9ca3af);
     transition: background 0.15s ease, color 0.15s ease;
   }
@@ -2486,7 +2869,7 @@
   }
 
   .tab-title {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1.25;
     white-space: nowrap;
@@ -2496,7 +2879,7 @@
   }
 
   .tab-sub {
-    font-size: 9.5px;
+    font-size: 10.5px;
     line-height: 1.2;
     color: var(--island-text-muted, #6b7280);
     white-space: nowrap;
