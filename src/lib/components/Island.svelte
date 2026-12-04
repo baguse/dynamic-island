@@ -1040,35 +1040,39 @@
 
             <!-- Right Detail Pane -->
             <main class="dashboard-detail-pane">
-              {#if activePanelMode === 'media'}
-                <MediaPreview />
-              {:else if activePanelMode === 'agent'}
-                <AgentPreview />
-              {:else if activePanelMode === 'system' || activePanelMode === 'expanded'}
-                <SystemPreview />
-              {:else if activePanelMode === 'settings'}
-                <SettingsPreview />
-              {:else if activePanelMode === 'git'}
-                <GitPreview />
-              {:else if activePanelMode === 'editor'}
-                <EditorPreview />
-              {:else if activePanelMode === 'ports'}
-                <PortsPreview />
-              {:else if activePanelMode === 'docker'}
-                <DockerPreview />
-              {:else if activePanelMode === 'hardware'}
-                <HardwarePreview />
-              {:else if activePanelMode === 'clipboard'}
-                <ClipboardPreview />
-              {:else if activePanelMode === 'shelf'}
-                <DropShelfPreview />
-              {:else if activePanelMode === 'todo'}
-                <TodoPreview />
-              {:else if activePanelMode === 'focus'}
-                <FocusPreview />
-              {:else if activePanelMode === 'prayer'}
-                <PrayerPreview />
-              {/if}
+              {#key activePanelMode}
+                <div class="detail-panel-stage">
+                  {#if activePanelMode === 'media'}
+                    <MediaPreview />
+                  {:else if activePanelMode === 'agent'}
+                    <AgentPreview />
+                  {:else if activePanelMode === 'system' || activePanelMode === 'expanded'}
+                    <SystemPreview />
+                  {:else if activePanelMode === 'settings'}
+                    <SettingsPreview />
+                  {:else if activePanelMode === 'git'}
+                    <GitPreview />
+                  {:else if activePanelMode === 'editor'}
+                    <EditorPreview />
+                  {:else if activePanelMode === 'ports'}
+                    <PortsPreview />
+                  {:else if activePanelMode === 'docker'}
+                    <DockerPreview />
+                  {:else if activePanelMode === 'hardware'}
+                    <HardwarePreview />
+                  {:else if activePanelMode === 'clipboard'}
+                    <ClipboardPreview />
+                  {:else if activePanelMode === 'shelf'}
+                    <DropShelfPreview />
+                  {:else if activePanelMode === 'todo'}
+                    <TodoPreview />
+                  {:else if activePanelMode === 'focus'}
+                    <FocusPreview />
+                  {:else if activePanelMode === 'prayer'}
+                    <PrayerPreview />
+                  {/if}
+                </div>
+              {/key}
             </main>
           </div>
         </div>
@@ -1095,11 +1099,11 @@
     appearance: none;
     -webkit-appearance: none;
     box-shadow: var(--island-glow, none);
-    transition: width 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
-                height 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
-                min-height 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
-                border-radius 0.34s cubic-bezier(0.32, 1.25, 0.32, 1),
-                padding 0.24s cubic-bezier(0.2, 0.9, 0.3, 1),
+    transition: width 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+                height 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+                min-height 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+                border-radius 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+                padding 0.22s cubic-bezier(0.16, 1, 0.3, 1),
                 box-shadow 0.25s ease,
                 background-color 0.25s ease,
                 border-color 0.2s ease,
@@ -1109,6 +1113,18 @@
   .island-surface.is-expanding,
   .island-surface.is-collapsing {
     will-change: width, height, border-radius;
+  }
+
+  .island-surface.is-collapsing {
+    transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                min-height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                padding 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.22s ease,
+                background-color 0.22s ease,
+                border-color 0.2s ease,
+                color 0.2s ease;
   }
 
   .island-surface.compact {
@@ -1135,6 +1151,12 @@
 
   .island-surface.compact:hover {
     border-color: var(--island-border-hover, rgba(255, 255, 255, 0.28));
+    transform: translateZ(0) scale(1.02);
+  }
+
+  .island-surface.compact:active {
+    transform: translateZ(0) scale(0.97);
+    transition-duration: 0.1s;
   }
 
   .island-surface.expanded,
@@ -1185,7 +1207,7 @@
 
   .compact-pill-wrapper.is-collapsing {
     opacity: 0;
-    animation: pillPopLively 0.22s cubic-bezier(0.32, 1.25, 0.32, 1) 0.12s forwards;
+    animation: pillPopLively 0.2s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
   }
 
   .compact-pill-wrapper.is-expanding {
@@ -1196,8 +1218,9 @@
     height: 52px;
     padding: 0 14px;
     opacity: 0;
+    transform: scale(0.96);
     pointer-events: none;
-    transition: opacity 0.08s ease-out;
+    transition: opacity 0.09s ease-out, transform 0.1s ease-out;
   }
 
   .pill-ring-wrap {
@@ -1246,7 +1269,20 @@
   }
 
   .expanded-panel-wrapper.is-expanding {
-    animation: panelExpandLively 0.28s cubic-bezier(0.32, 1.25, 0.32, 1) 0.05s both;
+    transform-origin: top center;
+    animation: panelExpandLively 0.22s cubic-bezier(0.16, 1, 0.3, 1) 0.03s both;
+  }
+
+  .expanded-panel-wrapper.is-expanding .dashboard-topbar {
+    animation: staggerTopbarIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both;
+  }
+
+  .expanded-panel-wrapper.is-expanding .dashboard-sidebar {
+    animation: staggerSidebarIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
+  }
+
+  .expanded-panel-wrapper.is-expanding .dashboard-detail-pane {
+    animation: staggerDetailIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
   }
 
   .expanded-panel-wrapper.is-collapsing {
@@ -1255,10 +1291,19 @@
     left: 0;
     width: 100%;
     height: 100%;
+    transform-origin: top center;
     pointer-events: none;
     opacity: 0;
-    transform: scale(0.95) translateY(-4px);
-    transition: opacity 0.12s ease-out, transform 0.12s ease-out;
+    transform: scale(0.94) translateY(-8px);
+    transition: opacity 0.13s ease-out, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .detail-panel-stage {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    animation: panelSwitchIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   @keyframes pillFadeInNormal {
@@ -1275,14 +1320,11 @@
   @keyframes pillPopLively {
     0% {
       opacity: 0;
-      transform: scale(0.88);
+      transform: scale(0.9);
     }
-    60% {
+    65% {
       opacity: 1;
-      transform: scale(1.05);
-    }
-    85% {
-      transform: scale(0.98);
+      transform: scale(1.03);
     }
     100% {
       opacity: 1;
@@ -1293,15 +1335,55 @@
   @keyframes panelExpandLively {
     0% {
       opacity: 0;
-      transform: scale(0.94) translateY(-6px);
-    }
-    70% {
-      opacity: 1;
-      transform: scale(1.02) translateY(1px);
+      transform: scale(0.96) translateY(-4px);
     }
     100% {
       opacity: 1;
       transform: scale(1) translateY(0);
+    }
+  }
+
+  @keyframes staggerTopbarIn {
+    0% {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes staggerSidebarIn {
+    0% {
+      opacity: 0;
+      transform: translateX(-8px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes staggerDetailIn {
+    0% {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes panelSwitchIn {
+    0% {
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
     }
   }
 

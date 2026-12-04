@@ -547,7 +547,7 @@ class IslandStore {
     }
 
     this.clearHoverTimers();
-    await this.refreshMonitors();
+    void this.refreshMonitors();
 
     // Set mode and trigger expand animation
     this.previousMode = this.mode;
@@ -570,7 +570,7 @@ class IslandStore {
     this.expandAnimationTimer = setTimeout(() => {
       this.isExpanding = false;
       this.expandAnimationTimer = null;
-    }, 340);
+    }, 300);
   }
 
   async expand() {
@@ -732,7 +732,7 @@ class IslandStore {
       this.isCollapsing = false;
       this.collapseAnimationTimer = null;
       await this.syncNativeWindow();
-    }, 340);
+    }, 280);
   }
 
   async toggle() {

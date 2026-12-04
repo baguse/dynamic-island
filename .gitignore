@@ -26,3 +26,5 @@ dist-ssr
 # VSCode Extension build outputs
 extensions/vscode/out
 extensions/vscode/*.vsix
+
+todos
