@@ -38,6 +38,8 @@ import {
   type PrayerTimeItem,
   type NextPrayerInfo,
   type MeetingInfo,
+  type CustomMascot,
+  type SaveCustomMascotInput,
 } from '../types';
 
 export const FUNNY_FOCUS_QUOTES = [
@@ -2148,6 +2150,39 @@ class IslandStore {
     }
   }
 
+  customMascots = $state<CustomMascot[]>([]);
+
+  async loadCustomMascots() {
+    try {
+      const list = await invoke<CustomMascot[]>('list_custom_mascots');
+      this.customMascots = Array.isArray(list) ? list : [];
+    } catch (err) {
+      console.debug('list_custom_mascots note:', err);
+    }
+  }
+
+  async saveCustomMascot(input: SaveCustomMascotInput): Promise<CustomMascot> {
+    const saved = await invoke<CustomMascot>('save_custom_mascot', { input });
+    const idx = this.customMascots.findIndex((m) => m.id === saved.id);
+    if (idx >= 0) {
+      const next = [...this.customMascots];
+      next[idx] = saved;
+      this.customMascots = next;
+    } else {
+      this.customMascots = [...this.customMascots, saved];
+    }
+    await this.updateSettings({ mascot_type: `custom:${saved.id}` });
+    return saved;
+  }
+
+  async deleteCustomMascot(id: string) {
+    await invoke('delete_custom_mascot', { id });
+    this.customMascots = this.customMascots.filter((m) => m.id !== id);
+    if (this.settings.mascot_type === `custom:${id}`) {
+      await this.updateSettings({ mascot_type: 'cat' });
+    }
+  }
+
   async initServices() {
     // 0. Load persistent settings from disk
     try {
@@ -2158,6 +2193,8 @@ class IslandStore {
     } catch (err) {
       console.debug('Initial get_settings note:', err);
     }
+
+    await this.loadCustomMascots();
 
     // 1. Initial media status
     try {

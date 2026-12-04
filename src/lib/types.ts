@@ -63,8 +63,25 @@ export interface AudioSpectrumData {
 
 export type SkyTheme = 'auto' | 'stars' | 'rain' | 'sakura' | 'clouds' | 'snow';
 export type SkyIntensity = 'subtle' | 'medium' | 'vivid';
-export type MascotType = 'cat' | 'duck' | 'robot' | 'fox';
+export type BuiltinMascotType = 'cat' | 'duck' | 'robot' | 'fox';
+export type MascotType = BuiltinMascotType | `custom:${string}`;
 export type MascotState = 'sleeping' | 'music' | 'typing' | 'agent' | 'alert' | 'petting';
+
+export interface CustomMascot {
+  id: string;
+  name: string;
+  pixelated: boolean;
+  default_image: string;
+  state_images: Partial<Record<MascotState, string>>;
+}
+
+export interface SaveCustomMascotInput {
+  id?: string;
+  name: string;
+  pixelated: boolean;
+  default_image: string;
+  state_images: Partial<Record<MascotState, string>>;
+}
 
 export interface WeatherData {
   temp_c: number;

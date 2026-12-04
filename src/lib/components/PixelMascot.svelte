@@ -19,6 +19,23 @@
   const telemetry = $derived(islandState.telemetry);
 
   const activeMascot = $derived<MascotType>(mascotTypeOverride ?? (settings.mascot_type as MascotType) ?? 'cat');
+  const customMascot = $derived.by(() => {
+    if (!activeMascot.startsWith('custom:')) return null;
+    const id = activeMascot.slice(7);
+    return islandState.customMascots.find((m) => m.id === id) ?? null;
+  });
+  let failedCustomSrc = $state<string | null>(null);
+  const resolvedCustomSrc = $derived.by(() => {
+    if (!customMascot) return null;
+    const stateSrc = customMascot.state_images[currentMood];
+    if (stateSrc && failedCustomSrc !== stateSrc) return stateSrc;
+    if (failedCustomSrc !== customMascot.default_image) return customMascot.default_image;
+    return null;
+  });
+  $effect(() => {
+    void customMascot?.id;
+    failedCustomSrc = null;
+  });
 
   let isPetting = $state(false);
   let petTimer: ReturnType<typeof setTimeout> | null = null;
@@ -37,6 +54,16 @@
   });
 
   const moodLabel = $derived.by<string>(() => {
+    if (customMascot) {
+      switch (currentMood) {
+        case 'petting': return 'Happy! (Petted ♥)';
+        case 'typing': return 'Working hard on build/CPU! ⚡';
+        case 'agent': return 'AI Agent active... 🤖';
+        case 'music': return 'Jamming to the music! 🎧';
+        case 'alert': return 'Alert! Attention needed! 🚨';
+        case 'sleeping': return 'Chilling & resting (Zzz)... 😴';
+      }
+    }
     switch (activeMascot) {
       case 'duck':
         switch (currentMood) {
@@ -78,6 +105,7 @@
   });
 
   const mascotName = $derived.by<string>(() => {
+    if (customMascot) return customMascot.name;
     switch (activeMascot) {
       case 'duck': return 'Chill Duck';
       case 'robot': return 'Retro Bot';
@@ -142,14 +170,25 @@
       <span class="pixel-particle agent-bubble">💡</span>
     {/if}
 
-    <!-- SVG Pixel Graphics (ViewBox 0 0 28 28) -->
-    <svg
-      class="mascot-svg"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      shape-rendering="crispEdges"
-    >
+    {#if customMascot && resolvedCustomSrc}
+      <img
+        src={resolvedCustomSrc}
+        alt={customMascot.name}
+        class="mascot-custom-img"
+        class:pixelated={customMascot.pixelated}
+        onerror={() => {
+          failedCustomSrc = resolvedCustomSrc;
+        }}
+      />
+    {:else}
+      <!-- SVG Pixel Graphics (ViewBox 0 0 28 28) -->
+      <svg
+        class="mascot-svg"
+        viewBox="0 0 28 28"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        shape-rendering="crispEdges"
+      >
       <!-- Ground Shadow -->
       <ellipse cx="14" cy="25.5" rx="10" ry="2" fill="rgba(0,0,0,0.4)" />
 
@@ -575,7 +614,8 @@
           </g>
         {/if}
       {/if}
-    </svg>
+      </svg>
+    {/if}
   </button>
 {/if}
 
@@ -624,6 +664,50 @@
     width: 100%;
     height: 100%;
     overflow: visible;
+  }
+
+  .mascot-custom-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .mascot-custom-img.pixelated {
+    image-rendering: pixelated;
+  }
+
+  .mood-sleeping .mascot-custom-img {
+    animation: mascotBreathe 3.2s ease-in-out infinite;
+  }
+
+  .mood-music .mascot-custom-img {
+    animation: customMusicBounce 0.65s ease-in-out infinite;
+  }
+
+  .mood-typing .mascot-custom-img {
+    animation: customTypingBob 0.36s ease-in-out infinite;
+  }
+
+  .mood-petting .mascot-custom-img {
+    animation: customPetHop 0.45s ease-in-out infinite;
+  }
+
+  @keyframes customMusicBounce {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-2px) scale(1.04); }
+  }
+
+  @keyframes customTypingBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-1.5px); }
+  }
+
+  @keyframes customPetHop {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-3px) scale(1.06); }
   }
 
   /* ==================== 1. SLEEPING STATE ==================== */

@@ -6,6 +6,7 @@ mod drop_shelf;
 mod git;
 mod hardware;
 mod lyrics;
+mod mascot;
 mod media;
 mod settings;
 mod system;
@@ -1484,6 +1485,9 @@ pub fn run() {
             test_prayer_notification,
             get_meeting_status,
             focus_meeting_app,
+            mascot::list_custom_mascots,
+            mascot::save_custom_mascot,
+            mascot::delete_custom_mascot,
         ])
         .run(tauri::generate_context!())
         .expect("error while running dynamic-island application");

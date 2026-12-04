@@ -3,9 +3,141 @@
   import IslandHeader from './IslandHeader.svelte';
   import PixelMascot from './PixelMascot.svelte';
   import { islandState } from '../state/island.svelte';
-  import type { IslandTheme, ModuleKey, IslandSettings, MascotState } from '../types';
+  import type { IslandTheme, ModuleKey, IslandSettings, MascotState, CustomMascot } from '../types';
 
   const settings = $derived(islandState.settings);
+
+  const CUSTOM_MASCOT_STATES: Array<{ key: MascotState; label: string; icon: string }> = [
+    { key: 'sleeping', label: 'Sleeping', icon: '😴' },
+    { key: 'music', label: 'Music', icon: '🎧' },
+    { key: 'typing', label: 'Typing / Build', icon: '⚡' },
+    { key: 'agent', label: 'AI Agent', icon: '🤖' },
+    { key: 'petting', label: 'Petting', icon: '♥' },
+  ];
+
+  let showMascotEditor = $state(false);
+  let editingMascotId = $state<string | undefined>(undefined);
+  let mascotFormName = $state('');
+  let mascotFormPixelated = $state(true);
+  let mascotFormDefaultImg = $state('');
+  let mascotFormStates = $state<Partial<Record<MascotState, string>>>({});
+  let mascotFormError = $state('');
+  let isSavingMascot = $state(false);
+
+  const activeCustomMascot = $derived.by(() => {
+    const t = settings.mascot_type || '';
+    if (!t.startsWith('custom:')) return null;
+    const id = t.slice(7);
+    return islandState.customMascots.find((m) => m.id === id) ?? null;
+  });
+
+  function openNewMascotEditor() {
+    editingMascotId = undefined;
+    mascotFormName = '';
+    mascotFormPixelated = true;
+    mascotFormDefaultImg = '';
+    mascotFormStates = {};
+    mascotFormError = '';
+    showMascotEditor = true;
+  }
+
+  function openEditMascotEditor(m: CustomMascot) {
+    editingMascotId = m.id;
+    mascotFormName = m.name;
+    mascotFormPixelated = m.pixelated;
+    mascotFormDefaultImg = m.default_image;
+    mascotFormStates = { ...m.state_images };
+    mascotFormError = '';
+    showMascotEditor = true;
+  }
+
+  function closeMascotEditor() {
+    showMascotEditor = false;
+    mascotFormError = '';
+  }
+
+  function readAndValidateMascotFile(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (file.size > 2 * 1024 * 1024) {
+        reject(new Error(`"${file.name}" exceeds the 2 MB limit.`));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error(`Failed to read "${file.name}".`));
+      reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        if (!result.startsWith('data:image/')) {
+          reject(new Error(`"${file.name}" is not a valid image file.`));
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            resolve(result);
+          } else {
+            reject(new Error(`"${file.name}" has zero dimensions or is invalid.`));
+          }
+        };
+        img.onerror = () => reject(new Error(`"${file.name}" could not be decoded as an image.`));
+        img.src = result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleMascotSlotUpload(e: Event, slot: 'default' | MascotState) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    mascotFormError = '';
+    try {
+      const dataUri = await readAndValidateMascotFile(file);
+      if (slot === 'default') {
+        mascotFormDefaultImg = dataUri;
+        if (!mascotFormName.trim()) {
+          mascotFormName = file.name.replace(/\.[^.]+$/, '').slice(0, 24);
+        }
+      } else {
+        mascotFormStates = { ...mascotFormStates, [slot]: dataUri };
+      }
+    } catch (err) {
+      mascotFormError = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  function clearMascotStateSlot(slot: MascotState) {
+    const next = { ...mascotFormStates };
+    delete next[slot];
+    mascotFormStates = next;
+  }
+
+  async function submitMascotEditor() {
+    if (!mascotFormName.trim()) {
+      mascotFormError = 'Please enter a mascot name.';
+      return;
+    }
+    if (!mascotFormDefaultImg) {
+      mascotFormError = 'Please upload a Default mascot image.';
+      return;
+    }
+    isSavingMascot = true;
+    mascotFormError = '';
+    try {
+      await islandState.saveCustomMascot({
+        id: editingMascotId,
+        name: mascotFormName.trim(),
+        pixelated: mascotFormPixelated,
+        default_image: mascotFormDefaultImg,
+        state_images: mascotFormStates,
+      });
+      showMascotEditor = false;
+    } catch (err) {
+      mascotFormError = typeof err === 'string' ? err : err instanceof Error ? err.message : 'Failed to save mascot.';
+    } finally {
+      isSavingMascot = false;
+    }
+  }
 
   async function openExternalUrl(url: string) {
     try {
@@ -1227,8 +1359,154 @@
                 <span class="mascot-choice-desc">Fluffy tail & spirit flame</span>
               </div>
             </button>
+            {#each islandState.customMascots as custom (custom.id)}
+              {@const customCount = Object.keys(custom.state_images || {}).length}
+              <div
+                class="mascot-choice-btn mascot-custom-card"
+                class:active={settings.mascot_type === `custom:${custom.id}`}
+                role="button"
+                tabindex="0"
+                onclick={() => islandState.updateSettings({ mascot_type: `custom:${custom.id}` })}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    islandState.updateSettings({ mascot_type: `custom:${custom.id}` });
+                  }
+                }}
+              >
+                <div class="mascot-custom-card-actions">
+                  <button
+                    type="button"
+                    class="mascot-mini-action"
+                    title="Edit {custom.name}"
+                    aria-label="Edit {custom.name}"
+                    onclick={(e) => { e.stopPropagation(); openEditMascotEditor(custom); }}
+                  >✎</button>
+                  <button
+                    type="button"
+                    class="mascot-mini-action danger"
+                    title="Delete {custom.name}"
+                    aria-label="Delete {custom.name}"
+                    onclick={(e) => { e.stopPropagation(); islandState.deleteCustomMascot(custom.id); }}
+                  >×</button>
+                </div>
+                <img
+                  src={custom.default_image}
+                  alt={custom.name}
+                  class="mascot-choice-thumb"
+                  class:pixelated={custom.pixelated}
+                />
+                <div class="mascot-choice-text">
+                  <span class="mascot-choice-title">{custom.name}</span>
+                  <span class="mascot-choice-desc">
+                    {customCount > 0 ? `Custom • +${customCount} state${customCount > 1 ? 's' : ''}` : 'Custom sprite'}
+                  </span>
+                </div>
+              </div>
+            {/each}
+            <button
+              type="button"
+              class="mascot-choice-btn mascot-add-btn"
+              class:active={showMascotEditor}
+              onclick={() => (showMascotEditor ? closeMascotEditor() : openNewMascotEditor())}
+            >
+              <span class="mascot-choice-icon">+</span>
+              <div class="mascot-choice-text">
+                <span class="mascot-choice-title">Add Mascot</span>
+                <span class="mascot-choice-desc">Custom PNG/GIF/SVG</span>
+              </div>
+            </button>
           </div>
         </div>
+
+        {#if showMascotEditor}
+          <div class="mascot-editor-card">
+            <div class="mascot-editor-header">
+              <span class="mascot-editor-title">
+                {editingMascotId ? 'Edit Custom Mascot' : 'Create Custom Mascot'}
+              </span>
+              <button type="button" class="mascot-editor-close" onclick={closeMascotEditor}>Cancel</button>
+            </div>
+
+            <div class="mascot-editor-row">
+              <label class="mascot-field">
+                <span class="mascot-field-label">Name</span>
+                <input
+                  type="text"
+                  class="mascot-text-input"
+                  placeholder="e.g. Neko Bot"
+                  maxlength="24"
+                  bind:value={mascotFormName}
+                />
+              </label>
+              <label class="mascot-pixel-toggle">
+                <input type="checkbox" bind:checked={mascotFormPixelated} />
+                <span>Crisp Pixel Art</span>
+              </label>
+            </div>
+
+            <div class="mascot-slots-grid">
+              <label class="mascot-slot-box required-slot" class:has-img={!!mascotFormDefaultImg}>
+                <input
+                  type="file"
+                  class="hidden-file-input"
+                  accept="image/png,image/gif,image/webp,image/svg+xml,image/jpeg"
+                  onchange={(e) => handleMascotSlotUpload(e, 'default')}
+                />
+                {#if mascotFormDefaultImg}
+                  <img src={mascotFormDefaultImg} alt="Default sprite" class="mascot-slot-thumb" class:pixelated={mascotFormPixelated} />
+                {:else}
+                  <span class="mascot-slot-plus">+</span>
+                {/if}
+                <span class="mascot-slot-name">Default *</span>
+              </label>
+
+              {#each CUSTOM_MASCOT_STATES as st (st.key)}
+                {@const slotSrc = mascotFormStates[st.key]}
+                <div class="mascot-slot-wrap">
+                  <label class="mascot-slot-box" class:has-img={!!slotSrc}>
+                    <input
+                      type="file"
+                      class="hidden-file-input"
+                      accept="image/png,image/gif,image/webp,image/svg+xml,image/jpeg"
+                      onchange={(e) => handleMascotSlotUpload(e, st.key)}
+                    />
+                    {#if slotSrc}
+                      <img src={slotSrc} alt={st.label} class="mascot-slot-thumb" class:pixelated={mascotFormPixelated} />
+                    {:else}
+                      <span class="mascot-slot-icon">{st.icon}</span>
+                    {/if}
+                    <span class="mascot-slot-name">{st.label}</span>
+                  </label>
+                  {#if slotSrc}
+                    <button
+                      type="button"
+                      class="mascot-slot-clear"
+                      title="Clear {st.label} image"
+                      onclick={() => clearMascotStateSlot(st.key)}
+                    >×</button>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+
+            {#if mascotFormError}
+              <p class="mascot-editor-error">{mascotFormError}</p>
+            {/if}
+
+            <div class="mascot-editor-footer">
+              <span class="mascot-editor-hint">Max 2 MB per image (PNG, GIF, WebP, SVG, JPG). Unset states use Default.</span>
+              <button
+                type="button"
+                class="mascot-save-btn"
+                disabled={isSavingMascot}
+                onclick={submitMascotEditor}
+              >
+                {isSavingMascot ? 'Saving...' : 'Save & Activate'}
+              </button>
+            </div>
+          </div>
+        {/if}
 
         <!-- Live Interactive Playground Card -->
         <div class="mascot-preview-card">
@@ -1238,6 +1516,7 @@
           <div class="mascot-preview-content">
             <div class="mascot-preview-header">
               <span class="mascot-preview-name">{
+                activeCustomMascot ? activeCustomMascot.name :
                 settings.mascot_type === 'duck' ? 'Chill Duck' :
                 settings.mascot_type === 'robot' ? 'Retro Bot' :
                 settings.mascot_type === 'fox' ? 'Kitsune Fox' : 'Cyber-Cat'
@@ -1267,7 +1546,7 @@
                 class:active={previewMascotMood === 'music'}
                 onclick={() => (previewMascotMood = 'music')}
               >
-                🎧 Grooving
+                🎧 Music
               </button>
               <button
                 type="button"
@@ -1275,7 +1554,7 @@
                 class:active={previewMascotMood === 'typing'}
                 onclick={() => (previewMascotMood = 'typing')}
               >
-                ⚡ Bongo Typing
+                ⚡ Typing / Build
               </button>
               <button
                 type="button"
@@ -1283,7 +1562,7 @@
                 class:active={previewMascotMood === 'agent'}
                 onclick={() => (previewMascotMood = 'agent')}
               >
-                🤖 AI Visor
+                🤖 AI Agent
               </button>
               <button
                 type="button"
@@ -1291,7 +1570,7 @@
                 class:active={previewMascotMood === 'petting'}
                 onclick={() => (previewMascotMood = 'petting')}
               >
-                ♥ Purring
+                ♥ Petting
               </button>
             </div>
           </div>
@@ -2512,6 +2791,256 @@
     background: rgba(255, 255, 255, 0.1);
     padding: 1px 4px;
     border-radius: 4px;
+  }
+
+  .mascot-custom-card {
+    position: relative;
+  }
+
+  .mascot-custom-card-actions {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .mascot-custom-card:hover .mascot-custom-card-actions,
+  .mascot-custom-card:focus-within .mascot-custom-card-actions {
+    opacity: 1;
+  }
+
+  .mascot-mini-action {
+    width: 15px;
+    height: 15px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #cbd5e1;
+    font-size: 9px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mascot-mini-action:hover {
+    background: rgba(59, 130, 246, 0.75);
+    color: #ffffff;
+  }
+
+  .mascot-mini-action.danger:hover {
+    background: rgba(239, 68, 68, 0.8);
+  }
+
+  .mascot-choice-thumb {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+
+  .mascot-choice-thumb.pixelated,
+  .mascot-slot-thumb.pixelated {
+    image-rendering: pixelated;
+  }
+
+  .mascot-add-btn {
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+
+  .mascot-editor-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+  }
+
+  .mascot-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mascot-editor-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--island-text-primary, #ffffff);
+  }
+
+  .mascot-editor-close {
+    background: transparent;
+    border: none;
+    color: var(--island-text-secondary, #9ca3af);
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+
+  .mascot-editor-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .mascot-field {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mascot-field-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--island-text-secondary, #9ca3af);
+  }
+
+  .mascot-text-input {
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.3);
+    color: #ffffff;
+    font-size: 11.5px;
+    outline: none;
+    box-sizing: border-box;
+  }
+
+  .mascot-pixel-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    color: var(--island-text-secondary, #cbd5e1);
+    cursor: pointer;
+    padding-bottom: 5px;
+  }
+
+  .mascot-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .mascot-slot-wrap {
+    position: relative;
+  }
+
+  .mascot-slot-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 54px;
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px dashed rgba(255, 255, 255, 0.18);
+    background: rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .mascot-slot-box.required-slot {
+    border-color: rgba(59, 130, 246, 0.45);
+  }
+
+  .mascot-slot-box.has-img {
+    border-style: solid;
+    border-color: rgba(16, 185, 129, 0.45);
+  }
+
+  .mascot-slot-box:hover {
+    border-color: rgba(96, 165, 250, 0.7);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .hidden-file-input {
+    display: none;
+  }
+
+  .mascot-slot-thumb {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+  }
+
+  .mascot-slot-plus {
+    font-size: 15px;
+    font-weight: 700;
+    color: #60a5fa;
+    line-height: 1;
+  }
+
+  .mascot-slot-icon {
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .mascot-slot-name {
+    font-size: 9px;
+    color: var(--island-text-secondary, #9ca3af);
+    text-align: center;
+    line-height: 1.1;
+  }
+
+  .mascot-slot-clear {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(239, 68, 68, 0.85);
+    color: #ffffff;
+    font-size: 9px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .mascot-editor-error {
+    margin: 0;
+    font-size: 10.5px;
+    color: #f87171;
+  }
+
+  .mascot-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mascot-editor-hint {
+    font-size: 9.5px;
+    color: var(--island-text-muted, #6b7280);
+  }
+
+  .mascot-save-btn {
+    padding: 5px 12px;
+    border: none;
+    border-radius: 7px;
+    background: #3b82f6;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .mascot-save-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
   }
 
   .mascot-preview-card {
