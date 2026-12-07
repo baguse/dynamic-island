@@ -796,18 +796,53 @@
             <span class="agent-pill-dot state-{agent.state}" aria-hidden="true"></span>
             <div class="pill-media-text">
               <span class="pill-track-title">{agent.task || agent.name}</span>
-              <span class="pill-track-artist">{agent.state}</span>
+              <span class="pill-track-artist tabular-nums">
+                {#if agent.state === 'review' && islandState.reviewCountdownFormatted}
+                  ⏱ {islandState.reviewCountdownFormatted}
+                {:else}
+                  {agent.state}
+                {/if}
+              </span>
             </div>
           </div>
-          <div class="pill-right">
-            {#if agent.progress !== null && agent.progress !== undefined}
-              <span class="pill-badge pill-badge-agent">{agent.progress}%</span>
-            {:else if agent.state === 'review'}
-              <span class="pill-badge pill-badge-review">Review</span>
-            {:else}
-              <span class="pill-badge pill-badge-agent">{agent.state}</span>
-            {/if}
-          </div>
+          {#if agent.state === 'review'}
+            <div
+              class="pill-right pill-media-actions pill-review-actions"
+              class:is-flush-right={islandState.activePillModules.length <= 1}
+              role="group"
+              aria-label="AI Agent review actions"
+              onmouseenter={() => islandState.cancelHoverExpand(400)}
+              onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+              onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+            >
+              <button
+                type="button"
+                class="pill-action-btn pill-action-approve"
+                onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.approveAgentReview(); }}
+                title="Approve & Apply"
+                aria-label="Approve & Apply"
+              >
+                ✓
+              </button>
+              <button
+                type="button"
+                class="pill-action-btn pill-action-stop"
+                onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.rejectAgentReview(); }}
+                title="Discard"
+                aria-label="Discard"
+              >
+                ✕
+              </button>
+            </div>
+          {:else}
+            <div class="pill-right">
+              {#if agent.progress !== null && agent.progress !== undefined}
+                <span class="pill-badge pill-badge-agent">{agent.progress}%</span>
+              {:else}
+                <span class="pill-badge pill-badge-agent">{agent.state}</span>
+              {/if}
+            </div>
+          {/if}
         </div>
       {:else if islandState.activePillModule === 'media' && media}
         <!-- Compact Pill with Media Controls (+ Optional 2-Line Live Lyrics) -->
@@ -2793,6 +2828,17 @@
   .pill-action-btn.pill-action-stop:hover {
     background: rgba(239, 68, 68, 0.2);
     color: #f87171;
+  }
+
+  .pill-action-btn.pill-action-approve {
+    color: #34d399;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .pill-action-btn.pill-action-approve:hover {
+    background: rgba(16, 185, 129, 0.24);
+    color: #6ee7b7;
   }
 
   .pill-volume-toast {

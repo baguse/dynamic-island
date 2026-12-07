@@ -28,6 +28,8 @@ pub struct AgentStatus {
     pub progress: Option<u8>,
     pub changed_files: Option<Vec<String>>,
     pub is_demo: bool,
+    #[serde(default)]
+    pub review_timeout_sec: Option<u64>,
 }
 
 impl Default for AgentStatus {
@@ -40,6 +42,7 @@ impl Default for AgentStatus {
             progress: None,
             changed_files: None,
             is_demo: false,
+            review_timeout_sec: None,
         }
     }
 }
@@ -240,6 +243,7 @@ impl DevManager {
             agent.message = "Changes discarded by user.".to_string();
             agent.changed_files = None;
         }
+        agent.review_timeout_sec = None;
         let updated_agent = agent.clone();
         drop(agent);
 
@@ -622,6 +626,15 @@ pub fn process_ipc_message(
             }
 
             let mut agent = dev_manager.agent.lock().unwrap();
+            if agent.state == AgentState::Review
+                && matches!(state, AgentState::Thinking | AgentState::Working)
+            {
+                return serde_json::json!({
+                    "ok": true,
+                    "preserved_review": true
+                })
+                .to_string();
+            }
             let agent_name = name.unwrap_or_else(|| agent.name.clone());
 
             let new_status = AgentStatus {
@@ -632,6 +645,11 @@ pub fn process_ipc_message(
                 progress,
                 changed_files,
                 is_demo: false,
+                review_timeout_sec: if state == AgentState::Review {
+                    Some(timeout_sec.unwrap_or(300))
+                } else {
+                    None
+                },
             };
 
             *agent = new_status.clone();
@@ -656,7 +674,7 @@ pub fn process_ipc_message(
                     "message": message,
                     "app_name": "AI Assistant",
                     "icon": "terminal",
-                    "duration_ms": 6000
+                    "duration_ms": 12000
                 });
                 let _ = app_handle.emit("island-notification", &notif);
 
@@ -665,7 +683,19 @@ pub fn process_ipc_message(
                     return match dev_manager.wait_for_review_decision(duration) {
                         Some(true) => r#"{"ok":true,"decision":"approved"}"#.to_string(),
                         Some(false) => r#"{"ok":true,"decision":"rejected"}"#.to_string(),
-                        None => r#"{"ok":false,"decision":"timeout","error":"User did not respond within timeout"}"#.to_string(),
+                        None => {
+                            let mut agent = dev_manager.agent.lock().unwrap();
+                            if agent.state == AgentState::Review {
+                                agent.state = AgentState::Idle;
+                                agent.message = "Review timed out.".to_string();
+                                agent.review_timeout_sec = None;
+                                let updated = agent.clone();
+                                drop(agent);
+                                let _ = app_handle.emit("agent-status-change", &updated);
+                                write_state_to_disk(dev_manager);
+                            }
+                            r#"{"ok":false,"decision":"timeout","error":"User did not respond within timeout"}"#.to_string()
+                        }
                     };
                 }
             }

@@ -15,6 +15,7 @@ export interface AgentStatus {
   progress?: number | null;
   changed_files?: string[] | null;
   is_demo?: boolean;
+  review_timeout_sec?: number | null;
 }
 
 export interface AgentActivityEntry {

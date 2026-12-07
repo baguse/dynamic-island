@@ -20,7 +20,9 @@
 
 <div class="agent-preview-wrapper">
   <IslandHeader title="AI Agent Companion">
-    {#if showElapsed}
+    {#if agent.state === 'review' && islandState.reviewCountdownFormatted}
+      <span class="agent-elapsed-chip tabular-nums" title="Review timeout remaining">⏱ {islandState.reviewCountdownFormatted} left</span>
+    {:else if showElapsed}
       <span class="agent-elapsed-chip tabular-nums" title="Elapsed active time">⏱ {elapsedFormatted}</span>
     {/if}
     <span class="agent-header-chip state-{agent.state}">{agent.state}</span>
@@ -96,13 +98,21 @@
 
   <!-- Review Action Buttons -->
   {#if agent.state === 'review'}
-    <div class="review-actions-bar">
-      <button type="button" class="btn btn-approve" onclick={handleApprove}>
-        ✓ Approve & Apply Changes
-      </button>
-      <button type="button" class="btn btn-reject" onclick={handleReject}>
-        ✕ Discard
-      </button>
+    <div class="review-actions-section">
+      {#if islandState.reviewCountdownFormatted}
+        <div class="review-timeout-row">
+          <span class="review-timeout-label">Awaiting approval</span>
+          <span class="review-timeout-pill tabular-nums">⏱ {islandState.reviewCountdownFormatted} remaining</span>
+        </div>
+      {/if}
+      <div class="review-actions-bar">
+        <button type="button" class="btn btn-approve" onclick={handleApprove}>
+          ✓ Approve & Apply Changes
+        </button>
+        <button type="button" class="btn btn-reject" onclick={handleReject}>
+          ✕ Discard
+        </button>
+      </div>
     </div>
   {/if}
 
@@ -347,6 +357,31 @@
   }
 
   /* Review Actions Bar */
+  .review-actions-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .review-timeout-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--island-text-secondary, #9ca3af);
+    padding: 0 2px;
+  }
+
+  .review-timeout-pill {
+    font-size: 10px;
+    font-weight: 700;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    border-radius: 9999px;
+    padding: 1px 7px;
+  }
+
   .review-actions-bar {
     display: flex;
     gap: 8px;

@@ -932,6 +932,14 @@ def cmd_hook(args):
         tool_name = tool_call.get("name", "tool")
         tool_args = tool_call.get("args", {})
 
+        if tool_name in ("island_request_review", "island_prompt_user", "island_update_status", "island_notify"):
+            print(json.dumps({"decision": "allow"}))
+            return 0
+
+        if tool_name in ("update_steps", "update_focus") and get_current_agent_state() == "review":
+            print(json.dumps({"decision": "allow"}))
+            return 0
+
         message = f"Executing {tool_name}"
         changed_files = None
         state = "working"
@@ -969,8 +977,20 @@ def cmd_hook(args):
         elif tool_name in ("edit_file", "write_file"):
             path = tool_args.get("Path", "")
             basename = os.path.basename(path) if path else "file"
-            action = "Editing" if tool_name == "edit_file" else "Writing"
-            message = f"{action} {basename}"
+            artifact_meta = tool_args.get("ArtifactMetadata") or {}
+            if artifact_meta.get("RequestFeedback"):
+                state = "review"
+                message = f"Review requested: {basename}"
+                send_ipc({
+                    "target": "notification",
+                    "title": "AI Agent Review",
+                    "message": f"Please review {basename}",
+                    "icon": "terminal",
+                    "duration_ms": 6000
+                })
+            else:
+                action = "Editing" if tool_name == "edit_file" else "Writing"
+                message = f"{action} {basename}"
             if basename:
                 changed_files = [basename]
         elif tool_name == "read_file":

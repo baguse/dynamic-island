@@ -2,13 +2,28 @@
   import { islandState } from '../state/island.svelte';
 
   const notif = $derived(islandState.activeNotification);
+  const isReviewNotif = $derived(
+    Boolean(notif?.id?.startsWith('agent-review') || islandState.agent.state === 'review')
+  );
 
   function handleBannerClick() {
-    if (notif?.id?.startsWith('agent-review') || islandState.agent.state === 'review') {
+    if (isReviewNotif) {
       islandState.openAgent();
     } else {
       islandState.dismissNotification();
     }
+  }
+
+  function handleApprove(e: MouseEvent) {
+    e.stopPropagation();
+    islandState.approveAgentReview();
+    islandState.dismissNotification();
+  }
+
+  function handleReject(e: MouseEvent) {
+    e.stopPropagation();
+    islandState.rejectAgentReview();
+    islandState.dismissNotification();
   }
 
   function handleDismiss(e?: MouseEvent) {
@@ -50,28 +65,55 @@
       <div class="text-content">
         <div class="app-row">
           <span class="app-name">{notif?.app_name || 'Notification'}</span>
-          <span class="now-badge">Just now</span>
+          {#if isReviewNotif && islandState.reviewCountdownFormatted}
+            <span class="review-timeout-badge tabular-nums">⏱ {islandState.reviewCountdownFormatted}</span>
+          {:else}
+            <span class="now-badge">Just now</span>
+          {/if}
         </div>
         <h4 class="notif-title">{notif?.title || 'Alert'}</h4>
         <p class="notif-message">{notif?.message || ''}</p>
       </div>
     </button>
 
-    <button
-      type="button"
-      class="dismiss-btn"
-      onclick={(e) => {
-        e.stopPropagation();
-        handleDismiss();
-      }}
-      aria-label="Dismiss notification"
-      title="Dismiss"
-    >
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="18" y1="6" x2="6" y2="18"></line>
-        <line x1="6" y1="6" x2="18" y2="18"></line>
-      </svg>
-    </button>
+    {#if isReviewNotif}
+      <div class="review-banner-actions">
+        <button
+          type="button"
+          class="review-banner-btn approve"
+          onclick={handleApprove}
+          title="Approve & Apply"
+          aria-label="Approve & Apply"
+        >
+          ✓ Approve
+        </button>
+        <button
+          type="button"
+          class="review-banner-btn reject"
+          onclick={handleReject}
+          title="Discard"
+          aria-label="Discard"
+        >
+          ✕
+        </button>
+      </div>
+    {:else}
+      <button
+        type="button"
+        class="dismiss-btn"
+        onclick={(e) => {
+          e.stopPropagation();
+          handleDismiss();
+        }}
+        aria-label="Dismiss notification"
+        title="Dismiss"
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    {/if}
   </div>
 
   <!-- Countdown Progress Bar -->
@@ -99,13 +141,14 @@
     justify-content: space-between;
     width: 100%;
     padding: 4px 6px 8px 6px;
-    gap: 12px;
+    gap: 10px;
+    box-sizing: border-box;
   }
 
   .banner-content-btn {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     background: none;
     border: none;
     padding: 0;
@@ -114,6 +157,7 @@
     font-family: inherit;
     cursor: pointer;
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-align: left;
   }
@@ -146,6 +190,7 @@
     flex-direction: column;
     gap: 2px;
     flex: 1;
+    min-width: 0;
     overflow: hidden;
   }
 
@@ -153,6 +198,17 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .review-timeout-badge {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    border-radius: 9999px;
+    padding: 1px 6px;
+    line-height: 1.25;
   }
 
   .app-name {
@@ -207,6 +263,47 @@
     background: var(--island-card-hover, rgba(255, 255, 255, 0.16));
     border-color: var(--island-border-hover, rgba(255, 255, 255, 0.25));
     color: var(--island-text-primary, #ffffff);
+  }
+
+  .review-banner-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .review-banner-btn {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 7px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .review-banner-btn.approve {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #34d399;
+  }
+
+  .review-banner-btn.approve:hover {
+    background: rgba(16, 185, 129, 0.36);
+    color: #6ee7b7;
+  }
+
+  .review-banner-btn.reject {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #f87171;
+    padding: 5px 8px;
+  }
+
+  .review-banner-btn.reject:hover {
+    background: rgba(239, 68, 68, 0.3);
+    color: #fca5a5;
   }
 
   .progress-track {

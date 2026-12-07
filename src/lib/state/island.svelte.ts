@@ -526,7 +526,7 @@ class IslandStore {
       const active = this.activePillModule;
       if (active === 'meeting') return 360;
       if (active === 'focus') return 440;
-      if (active === 'agent') return 340;
+      if (active === 'agent') return this.agent.state === 'review' ? 380 : 340;
       if (active === 'editor') return 340;
       if (active === 'prayer') return 330;
       if (active === 'build') return 330;
@@ -542,7 +542,10 @@ class IslandStore {
       return 310;
     }
     if (this.mode === 'notification') {
-      return 420;
+      const isReview = Boolean(
+        this.activeNotification?.id?.startsWith('agent-review') || this.agent.state === 'review'
+      );
+      return isReview ? 470 : 420;
     }
     return DASHBOARD_WIDTH;
   }
@@ -620,7 +623,9 @@ class IslandStore {
   async expand() {
     let targetMode: IslandMode;
     const activePill = this.activePillModule;
-    if (this.isMeetingActive) {
+    if (this.hasActiveAgent && this.agent.state === 'review') {
+      targetMode = 'agent';
+    } else if (this.isMeetingActive) {
       targetMode = 'hardware';
     } else if (this.isFocusActive) {
       targetMode = 'focus';
@@ -723,6 +728,7 @@ class IslandStore {
 
   async approveAgentReview() {
     this.resetInactivityTimer();
+    this.stopReviewCountdown();
     this.agent = {
       ...this.agent,
       state: 'working',
@@ -738,6 +744,7 @@ class IslandStore {
 
   async rejectAgentReview() {
     this.resetInactivityTimer();
+    this.stopReviewCountdown();
     this.agent = {
       ...this.agent,
       state: 'idle',
@@ -2349,11 +2356,18 @@ class IslandStore {
           return;
         }
         const wasActive = this.hasActiveAgent;
+        const prevWidth = this.targetWidth;
         this.agent = event.payload;
         this.recordAgentActivity(event.payload);
+        if (event.payload.state === 'review') {
+          this.pinnedPillModule = null;
+          this.startReviewCountdown(event.payload.review_timeout_sec ?? 300);
+        } else {
+          this.stopReviewCountdown();
+        }
         const nowActive = this.hasActiveAgent;
 
-        if (this.mode === 'idle' && wasActive !== nowActive) {
+        if (this.mode === 'idle' && (wasActive !== nowActive || prevWidth !== this.targetWidth)) {
           await this.syncNativeWindow();
         }
       });
@@ -2684,6 +2698,7 @@ class IslandStore {
     this.stopFocusInterval();
     this.stopLyricsPosTimer();
     this.stopAgentElapsedTimer();
+    this.stopReviewCountdown();
     if (this.notificationTimeout) {
       clearTimeout(this.notificationTimeout);
       this.notificationTimeout = null;
@@ -2695,6 +2710,41 @@ class IslandStore {
       clearInterval(this.lyricsPosTimer);
       this.lyricsPosTimer = null;
     }
+  }
+
+  reviewRemainingSec = $state<number | null>(null);
+  private reviewCountdownTimer: ReturnType<typeof setInterval> | null = null;
+
+  get reviewCountdownFormatted(): string | null {
+    if (this.reviewRemainingSec === null) return null;
+    const secs = Math.max(0, this.reviewRemainingSec);
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  private startReviewCountdown(seconds: number) {
+    this.stopReviewCountdown();
+    this.reviewRemainingSec = Math.max(0, Math.round(seconds));
+    this.reviewCountdownTimer = setInterval(() => {
+      if (this.reviewRemainingSec === null) {
+        this.stopReviewCountdown();
+        return;
+      }
+      if (this.reviewRemainingSec > 0) {
+        this.reviewRemainingSec -= 1;
+      } else {
+        this.stopReviewCountdown();
+      }
+    }, 1000);
+  }
+
+  private stopReviewCountdown() {
+    if (this.reviewCountdownTimer) {
+      clearInterval(this.reviewCountdownTimer);
+      this.reviewCountdownTimer = null;
+    }
+    this.reviewRemainingSec = null;
   }
 
   private stopAgentElapsedTimer() {
@@ -2740,6 +2790,7 @@ class IslandStore {
       }
     } else if (status.state === 'idle') {
       this.stopAgentElapsedTimer();
+      this.stopReviewCountdown();
       this.agentStartedAt = null;
       this.agentElapsedSeconds = 0;
     } else {
