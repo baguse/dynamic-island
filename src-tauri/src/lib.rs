@@ -525,6 +525,11 @@ fn media_previous() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn media_seek(position_ms: u64) -> Result<(), String> {
+    media::seek_to(position_ms)
+}
+
+#[tauri::command]
 async fn get_track_lyrics(
     title: String,
     artist: String,
@@ -1431,6 +1436,7 @@ pub fn run() {
             media_play_pause,
             media_next,
             media_previous,
+            media_seek,
             get_track_lyrics,
             search_track_lyrics,
             set_manual_track_lyrics,

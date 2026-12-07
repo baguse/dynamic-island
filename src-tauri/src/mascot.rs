@@ -7,11 +7,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const MAX_IMAGE_BYTES: usize = 2 * 1024 * 1024;
 const VALID_STATES: &[&str] = &["sleeping", "music", "typing", "agent", "alert", "petting"];
 
+fn default_fit_mode() -> String {
+    "contain".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CustomMascot {
     pub id: String,
     pub name: String,
     pub pixelated: bool,
+    #[serde(default = "default_fit_mode")]
+    pub fit_mode: String,
     pub default_image: String,
     #[serde(default)]
     pub state_images: HashMap<String, String>,
@@ -22,6 +28,8 @@ pub struct SaveCustomMascotInput {
     pub id: Option<String>,
     pub name: String,
     pub pixelated: bool,
+    #[serde(default = "default_fit_mode")]
+    pub fit_mode: String,
     pub default_image: String,
     #[serde(default)]
     pub state_images: HashMap<String, String>,
@@ -32,6 +40,8 @@ struct StoredMascotRecord {
     id: String,
     name: String,
     pixelated: bool,
+    #[serde(default = "default_fit_mode")]
+    fit_mode: String,
     default_file: String,
     #[serde(default)]
     state_files: HashMap<String, String>,
@@ -237,6 +247,11 @@ fn list_custom_mascots_in_dir(mascots_dir: &Path) -> Result<Vec<CustomMascot>, S
             id: rec.id,
             name: rec.name,
             pixelated: rec.pixelated,
+            fit_mode: if rec.fit_mode == "cover" {
+                "cover".to_string()
+            } else {
+                "contain".to_string()
+            },
             default_image,
             state_images,
         });
@@ -291,11 +306,18 @@ fn save_custom_mascot_in_dir(
         state_images.insert(state, format!("data:{};base64,{}", mime, encode_base64(&bytes)));
     }
 
+    let fit_mode = if input.fit_mode == "cover" {
+        "cover".to_string()
+    } else {
+        "contain".to_string()
+    };
+
     let mut records = read_records(mascots_dir);
     let new_rec = StoredMascotRecord {
         id: id.clone(),
         name: name.clone(),
         pixelated: input.pixelated,
+        fit_mode: fit_mode.clone(),
         default_file,
         state_files,
     };
@@ -311,6 +333,7 @@ fn save_custom_mascot_in_dir(
         id,
         name,
         pixelated: input.pixelated,
+        fit_mode,
         default_image,
         state_images,
     })
@@ -392,6 +415,7 @@ mod tests {
                 id: Some("my_pet".to_string()),
                 name: "My Pet".to_string(),
                 pixelated: true,
+                fit_mode: "cover".to_string(),
                 default_image: png_data_uri(),
                 state_images: states,
             },
@@ -399,11 +423,13 @@ mod tests {
         .expect("should save custom mascot");
 
         assert_eq!(saved.id, "my_pet");
+        assert_eq!(saved.fit_mode, "cover");
         assert_eq!(saved.state_images.len(), 2);
 
         let listed = list_custom_mascots_in_dir(&tmp).expect("should list");
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].name, "My Pet");
+        assert_eq!(listed[0].fit_mode, "cover");
         assert!(listed[0].state_images.contains_key("music"));
         assert!(listed[0].state_images.contains_key("agent"));
 
@@ -414,6 +440,7 @@ mod tests {
                 id: Some("my_pet".to_string()),
                 name: "My Pet v2".to_string(),
                 pixelated: false,
+                fit_mode: "contain".to_string(),
                 default_image: svg_data_uri(),
                 state_images: HashMap::new(),
             },

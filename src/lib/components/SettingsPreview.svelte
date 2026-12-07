@@ -19,6 +19,7 @@
   let editingMascotId = $state<string | undefined>(undefined);
   let mascotFormName = $state('');
   let mascotFormPixelated = $state(true);
+  let mascotFormFitMode = $state<'contain' | 'cover'>('contain');
   let mascotFormDefaultImg = $state('');
   let mascotFormStates = $state<Partial<Record<MascotState, string>>>({});
   let mascotFormError = $state('');
@@ -35,6 +36,7 @@
     editingMascotId = undefined;
     mascotFormName = '';
     mascotFormPixelated = true;
+    mascotFormFitMode = 'contain';
     mascotFormDefaultImg = '';
     mascotFormStates = {};
     mascotFormError = '';
@@ -45,6 +47,7 @@
     editingMascotId = m.id;
     mascotFormName = m.name;
     mascotFormPixelated = m.pixelated;
+    mascotFormFitMode = m.fit_mode === 'cover' ? 'cover' : 'contain';
     mascotFormDefaultImg = m.default_image;
     mascotFormStates = { ...m.state_images };
     mascotFormError = '';
@@ -128,6 +131,7 @@
         id: editingMascotId,
         name: mascotFormName.trim(),
         pixelated: mascotFormPixelated,
+        fit_mode: mascotFormFitMode,
         default_image: mascotFormDefaultImg,
         state_images: mascotFormStates,
       });
@@ -1443,6 +1447,22 @@
                 <input type="checkbox" bind:checked={mascotFormPixelated} />
                 <span>Crisp Pixel Art</span>
               </label>
+              <div class="mascot-fit-toggle" role="group" aria-label="Sprite framing">
+                <button
+                  type="button"
+                  class="fit-pill-btn"
+                  class:active={mascotFormFitMode === 'contain'}
+                  onclick={() => (mascotFormFitMode = 'contain')}
+                  title="Fit full sprite inside frame"
+                >Fit</button>
+                <button
+                  type="button"
+                  class="fit-pill-btn"
+                  class:active={mascotFormFitMode === 'cover'}
+                  onclick={() => (mascotFormFitMode = 'cover')}
+                  title="Fill frame (great for wide sprites)"
+                >Fill</button>
+              </div>
             </div>
 
             <div class="mascot-slots-grid">
@@ -2922,6 +2942,30 @@
     color: var(--island-text-secondary, #cbd5e1);
     cursor: pointer;
     padding-bottom: 5px;
+  }
+
+  .mascot-fit-toggle {
+    display: inline-flex;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+    margin-bottom: 2px;
+  }
+
+  .fit-pill-btn {
+    padding: 4px 8px;
+    border: none;
+    background: transparent;
+    color: #9ca3af;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .fit-pill-btn.active {
+    background: rgba(59, 130, 246, 0.35);
+    color: #ffffff;
   }
 
   .mascot-slots-grid {

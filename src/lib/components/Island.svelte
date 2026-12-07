@@ -24,6 +24,7 @@
   import AmbientSkyCanvas from './AmbientSkyCanvas.svelte';
   import PixelMascot from './PixelMascot.svelte';
   import { FUNNY_FOCUS_QUOTES } from '../state/island.svelte';
+  import type { ModuleKey } from '../types';
 
   const media = $derived(islandState.currentMedia);
   const telemetry = $derived(islandState.telemetry);
@@ -385,6 +386,14 @@
   const activePanelTitle = $derived(MODULE_TITLES[activePanelMode] ?? 'Dynamic Island');
 
   let collapsedCategories = $state<Record<string, boolean>>({});
+  let sidebarQuery = $state('');
+  let sidebarSearchInput = $state<HTMLInputElement | null>(null);
+  let showNotifHistory = $state(false);
+  let pillArtFailed = $state(false);
+  $effect(() => {
+    void islandState.resolvedArtUrl;
+    pillArtFailed = false;
+  });
 
   function toggleCategory(cat: string, e: MouseEvent) {
     e.stopPropagation();
@@ -400,11 +409,21 @@
     TOOLS: ['media', 'mic', 'clipboard', 'shelf'],
   };
 
+  const pinnedRailModules = $derived.by(() => {
+    const pinned = settings.pinned_tabs ?? [];
+    return visibleRailModules.filter((k) => pinned.includes(k as ModuleKey));
+  });
+
   const sidebarGroups = $derived.by(() => {
+    const q = sidebarQuery.trim().toLowerCase();
     return (['PERSONAL', 'DEVELOPER', 'TOOLS'] as const)
       .map((cat) => ({
         name: cat,
-        items: visibleRailModules.filter((k) => CATEGORY_MEMBERS[cat].includes(k)),
+        items: visibleRailModules.filter(
+          (k) =>
+            CATEGORY_MEMBERS[cat].includes(k) &&
+            (!q || (MODULE_TITLES[k] || k).toLowerCase().includes(q) || k.includes(q))
+        ),
       }))
       .filter((g) => g.items.length > 0);
   });
@@ -460,12 +479,27 @@
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
       if (e.key === 'Escape') {
-        target.blur();
+        if (target === sidebarSearchInput && sidebarQuery) {
+          sidebarQuery = '';
+        } else {
+          target.blur();
+        }
       }
       return;
     }
 
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      sidebarSearchInput?.focus();
+      return;
+    }
+
     if (e.key === 'Escape') {
+      if (showNotifHistory) {
+        e.preventDefault();
+        showNotifHistory = false;
+        return;
+      }
       e.preventDefault();
       islandState.collapse();
       return;
@@ -519,6 +553,7 @@
   class:focus-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.isFocusActive}
   class:dev-build-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveBuild}
   class:agent-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveAgent}
+  class:review-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveAgent && agent.state === 'review'}
   class:media-active={(islandState.mode === 'idle' || islandState.isCollapsing) && islandState.hasActiveMedia}
   class:is-expanding={islandState.isExpanding}
   class:is-collapsing={islandState.isCollapsing}
@@ -550,6 +585,8 @@
       class:is-collapsing={islandState.isCollapsing}
       class:is-expanding={islandState.isExpanding}
     >
+      {#key islandState.activePillModule ?? 'idle'}
+      <div class="compact-pill-stage">
       {#if islandState.activePillModule === 'meeting' && islandState.meeting}
         <!-- Compact Pill with Live Meeting / Call Mode (Zoom, Discord, Meet, Slack, Teams) -->
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -765,10 +802,27 @@
               <span class="pill-track-artist">{islandState.nextPrayerCountdownFormatted} until adhan</span>
             </div>
           </div>
-          <div class="pill-right">
-            <span class="pill-badge pill-badge-prayer-imminent">
+          <div
+            class="pill-right pill-media-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Prayer quick actions"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+          >
+            <span class="pill-badge pill-badge-prayer-imminent tabular-nums">
               {islandState.nextPrayer.time}
             </span>
+            <button
+              type="button"
+              class="pill-action-btn"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.openPrayer(); }}
+              title="Open Prayer Schedule"
+              aria-label="Open Prayer Schedule"
+            >
+              ↗
+            </button>
           </div>
         </div>
       {:else if islandState.activePillModule === 'build'}
@@ -782,10 +836,24 @@
               <span class="pill-track-artist">Running</span>
             </div>
           </div>
-          <div class="pill-right">
-            <span class="pill-badge pill-badge-build">
-              ⚡ Build
-            </span>
+          <div
+            class="pill-right pill-media-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Build quick actions"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+          >
+            <button
+              type="button"
+              class="pill-action-btn pill-action-text"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.openAgent(); }}
+              title="Open Build & Agent Status"
+              aria-label="Open Build Status"
+            >
+              Logs
+            </button>
           </div>
         </div>
       {:else if islandState.activePillModule === 'agent'}
@@ -851,6 +919,14 @@
         <div class="pill-content media-pill" class:has-lyric={!!pillLyric}>
           <div class="pill-left">
             <PixelMascot size="sm" />
+            {#if islandState.resolvedArtUrl && !pillArtFailed}
+              <img
+                src={islandState.resolvedArtUrl}
+                alt=""
+                class="pill-mini-art"
+                onerror={() => { pillArtFailed = true; }}
+              />
+            {/if}
             <AudioEqualizer size="sm" isPlaying={islandState.isPlaying} />
             <div class="pill-media-text">
               <span class="pill-track-title">{media.title}</span>
@@ -872,6 +948,7 @@
             class:is-flush-right={islandState.activePillModules.length <= 1}
             role="group"
             aria-label="Media playback controls"
+            title="Media controls • Scroll for volume"
             onmouseenter={() => islandState.cancelHoverExpand(400)}
             onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
             onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
@@ -967,7 +1044,15 @@
               </span>
             </div>
           </div>
-          <div class="pill-right">
+          <div
+            class="pill-right pill-media-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Git quick actions"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+          >
             {#if git.ahead > 0 || git.behind > 0}
               <span class="pill-badge pill-badge-git" title="{git.ahead} to push, {git.behind} to pull">
                 {#if git.ahead > 0}↑{git.ahead}{/if}{#if git.behind > 0}↓{git.behind}{/if}
@@ -975,8 +1060,17 @@
             {:else if islandState.gitDirtyCount > 0}
               <span class="pill-badge pill-badge-git-dirty">*{islandState.gitDirtyCount}</span>
             {:else}
-              <span class="pill-badge pill-badge-git-clean">✓ clean</span>
+              <span class="pill-badge pill-badge-git-clean">✓</span>
             {/if}
+            <button
+              type="button"
+              class="pill-action-btn"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.refreshGitStatus(); }}
+              title="Refresh Git status"
+              aria-label="Refresh Git status"
+            >
+              ↻
+            </button>
           </div>
         </div>
       {:else if islandState.activePillModule === 'editor' && editor}
@@ -992,12 +1086,27 @@
               <span class="pill-track-artist">{editor.workspace || editor.editor}</span>
             </div>
           </div>
-          <div class="pill-right">
-            {#if editor.line}
-              <span class="pill-badge pill-badge-editor">:{editor.line}</span>
-            {:else}
-              <span class="pill-badge pill-badge-editor">{editor.state}</span>
-            {/if}
+          <div
+            class="pill-right pill-media-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Editor quick actions"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+          >
+            <span class="pill-badge pill-badge-editor">
+              {editor.line ? `:${editor.line}` : editor.state}
+            </span>
+            <button
+              type="button"
+              class="pill-action-btn"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.openEditor(); }}
+              title="Open Editor Presence"
+              aria-label="Open Editor Presence"
+            >
+              ↗
+            </button>
           </div>
         </div>
       {:else}
@@ -1059,6 +1168,8 @@
           </div>
         </div>
       {/if}
+      </div>
+      {/key}
 
       {#if islandState.activePillModules.length > 1}
         {@const activeIdx = islandState.activePillModule ? islandState.activePillModules.indexOf(islandState.activePillModule) : 0}
@@ -1070,7 +1181,7 @@
           onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
           onwheel={handleCompactPillWheel}
           onclick={(e) => { e.stopPropagation(); islandState.cycleActivePillModule(); }}
-          title="Switch active pill ({activeIdx + 1} of {islandState.activePillModules.length})"
+          title="Click or scroll to switch ({activeIdx + 1} of {islandState.activePillModules.length})"
           aria-label="Switch active activity"
         >
           {activeIdx + 1}/{islandState.activePillModules.length} ↻
@@ -1145,6 +1256,27 @@
 
               <button
                 type="button"
+                class="topbar-icon-btn notif-bell-btn"
+                class:has-unread={islandState.unreadNotificationsCount > 0}
+                onclick={(e) => {
+                  e.stopPropagation();
+                  showNotifHistory = !showNotifHistory;
+                  if (showNotifHistory) islandState.markNotificationsRead();
+                }}
+                title="Recent Notifications ({islandState.notificationHistory.length})"
+                aria-label="Recent Notifications"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                {#if islandState.unreadNotificationsCount > 0}
+                  <span class="notif-unread-dot" aria-hidden="true"></span>
+                {/if}
+              </button>
+
+              <button
+                type="button"
                 class="topbar-icon-btn collapse-btn"
                 onclick={(e) => { e.stopPropagation(); islandState.collapse(); }}
                 title="Collapse to compact pill (Esc)"
@@ -1158,24 +1290,104 @@
           </header>
 
           <!-- Main Area: Modern Glass Sidebar + Detail Pane -->
+          {#if showNotifHistory}
+            <div class="notif-history-popover" role="dialog" aria-label="Recent Notifications">
+              <div class="notif-history-header">
+                <span>Recent Alerts</span>
+                <div class="notif-history-actions">
+                  {#if islandState.notificationHistory.length > 0}
+                    <button type="button" class="notif-clear-btn" onclick={() => islandState.clearNotificationHistory()}>Clear</button>
+                  {/if}
+                  <button type="button" class="notif-clear-btn" onclick={() => (showNotifHistory = false)}>✕</button>
+                </div>
+              </div>
+              {#if islandState.notificationHistory.length === 0}
+                <p class="notif-history-empty">No recent alerts in this session.</p>
+              {:else}
+                <div class="notif-history-list">
+                  {#each islandState.notificationHistory as item (item.id + item.receivedAt)}
+                    <button
+                      type="button"
+                      class="notif-history-item"
+                      onclick={() => {
+                        showNotifHistory = false;
+                        if (item.id?.startsWith('agent-review') || islandState.agent.state === 'review') {
+                          islandState.openAgent();
+                        }
+                      }}
+                    >
+                      <div class="notif-history-top">
+                        <span class="notif-history-title">{item.title}</span>
+                        <span class="notif-history-time tabular-nums">{item.receivedAt}</span>
+                      </div>
+                      <span class="notif-history-msg">{item.message}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
+
           <div class="dashboard-body">
             <!-- Left Glass Navigation Sidebar (236px) -->
             <aside class="dashboard-sidebar" aria-label="Module Navigation">
+              <div class="sidebar-search-wrap">
+                <input
+                  bind:this={sidebarSearchInput}
+                  type="text"
+                  class="sidebar-search-input"
+                  placeholder="Search tabs... (Ctrl+K)"
+                  bind:value={sidebarQuery}
+                  aria-label="Search modules"
+                />
+                {#if sidebarQuery}
+                  <button type="button" class="sidebar-search-clear" onclick={() => (sidebarQuery = '')} aria-label="Clear search">×</button>
+                {/if}
+              </div>
+
               <nav class="sidebar-nav">
+                {#if pinnedRailModules.length > 0 && !sidebarQuery.trim()}
+                  <div class="sidebar-cat-label">PINNED</div>
+                  {#each pinnedRailModules as modKey (modKey)}
+                    {@const isActive = (modKey === 'mic' ? activePanelMode === 'hardware' : activePanelMode === modKey)}
+                    <div class="nav-tab-row">
+                      <button
+                        type="button"
+                        class="nav-tab-btn"
+                        class:active={isActive}
+                        onclick={(e) => openRailModule(e, modKey)}
+                      >
+                        <div class="tab-icon-pill">★</div>
+                        <div class="tab-content">
+                          <span class="tab-title">{MODULE_TITLES[modKey] || modKey}</span>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        class="nav-pin-btn pinned"
+                        title="Unpin {MODULE_TITLES[modKey] || modKey}"
+                        onclick={(e) => { e.stopPropagation(); islandState.togglePinnedTab(modKey as ModuleKey); }}
+                      >★</button>
+                    </div>
+                  {/each}
+                {/if}
+
                 {#each sidebarGroups as group (group.name)}
                   <button
                     type="button"
                     class="sidebar-cat-header"
                     onclick={(e) => toggleCategory(group.name, e)}
-                    aria-expanded={!collapsedCategories[group.name]}
+                    aria-expanded={Boolean(sidebarQuery.trim()) || !collapsedCategories[group.name]}
                   >
                     <span>{group.name}</span>
-                    <span class="cat-chevron" class:collapsed={collapsedCategories[group.name]}>▾</span>
+                    <span class="cat-chevron" class:collapsed={!sidebarQuery.trim() && collapsedCategories[group.name]}>▾</span>
                   </button>
 
-                  {#if !collapsedCategories[group.name]}
+                  {#if sidebarQuery.trim() || !collapsedCategories[group.name]}
                     {#each group.items as modKey (modKey)}
                   {@const isActive = (modKey === 'mic' ? activePanelMode === 'hardware' : activePanelMode === modKey)}
+                  {@const isPinned = (settings.pinned_tabs ?? []).includes(modKey as ModuleKey)}
+                  <div class="nav-tab-row">
                   <button
                     type="button"
                     class="nav-tab-btn"
@@ -1289,6 +1501,15 @@
                       <span class="sidebar-badge prayer-imminent-badge">Soon</span>
                     {/if}
                   </button>
+                  <button
+                    type="button"
+                    class="nav-pin-btn"
+                    class:pinned={isPinned}
+                    title={isPinned ? 'Unpin tab' : 'Pin tab to top'}
+                    aria-label={isPinned ? 'Unpin tab' : 'Pin tab to top'}
+                    onclick={(e) => { e.stopPropagation(); islandState.togglePinnedTab(modKey as ModuleKey); }}
+                  >{isPinned ? '★' : '☆'}</button>
+                  </div>
                     {/each}
                   {/if}
                 {/each}
@@ -1466,6 +1687,22 @@
 
   .island-surface.compact.agent-active {
     border-color: rgba(99, 102, 241, 0.42);
+  }
+
+  .island-surface.compact.review-active {
+    border-color: rgba(245, 158, 11, 0.8);
+    animation: reviewBorderPulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes reviewBorderPulse {
+    0%, 100% {
+      border-color: rgba(245, 158, 11, 0.65);
+      box-shadow: var(--island-specular, inset 0 1px 0 rgba(255, 255, 255, 0.08)), 0 0 14px rgba(245, 158, 11, 0.25);
+    }
+    50% {
+      border-color: rgba(251, 191, 36, 0.95);
+      box-shadow: var(--island-specular, inset 0 1px 0 rgba(255, 255, 255, 0.08)), 0 0 22px rgba(245, 158, 11, 0.5);
+    }
   }
 
   .island-surface.compact:hover {
@@ -3106,5 +3343,221 @@
   .dashboard-detail-pane::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.15);
     border-radius: 4px;
+  }
+
+  .compact-pill-stage {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    animation: pillStageIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes pillStageIn {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .pill-mini-art {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .notif-bell-btn {
+    position: relative;
+  }
+
+  .notif-unread-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
+  }
+
+  .notif-history-popover {
+    position: absolute;
+    top: 44px;
+    right: 12px;
+    width: 290px;
+    max-height: 260px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  .notif-history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .notif-history-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .notif-clear-btn {
+    border: none;
+    background: transparent;
+    color: #9ca3af;
+    font-size: 10px;
+    cursor: pointer;
+    padding: 2px 4px;
+  }
+
+  .notif-clear-btn:hover {
+    color: #ffffff;
+  }
+
+  .notif-history-empty {
+    margin: 6px 0;
+    font-size: 10.5px;
+    color: #9ca3af;
+    text-align: center;
+  }
+
+  .notif-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    max-height: 205px;
+  }
+
+  .notif-history-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .notif-history-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .notif-history-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .notif-history-title {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .notif-history-time {
+    font-size: 9px;
+    color: #6b7280;
+    flex-shrink: 0;
+  }
+
+  .notif-history-msg {
+    font-size: 9.5px;
+    color: #9ca3af;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar-search-wrap {
+    position: relative;
+    padding: 8px 8px 4px 8px;
+  }
+
+  .sidebar-search-input {
+    width: 100%;
+    padding: 5px 22px 5px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+    color: #ffffff;
+    font-size: 10.5px;
+    outline: none;
+    box-sizing: border-box;
+  }
+
+  .sidebar-search-input:focus {
+    border-color: rgba(59, 130, 246, 0.55);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .sidebar-search-clear {
+    position: absolute;
+    right: 12px;
+    top: 11px;
+    border: none;
+    background: transparent;
+    color: #9ca3af;
+    font-size: 12px;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .nav-tab-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .nav-tab-row .nav-tab-btn {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .nav-pin-btn {
+    width: 18px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: #6b7280;
+    font-size: 10px;
+    cursor: pointer;
+    opacity: 0;
+    flex-shrink: 0;
+    transition: opacity 0.14s ease, color 0.14s ease;
+  }
+
+  .nav-tab-row:hover .nav-pin-btn,
+  .nav-pin-btn.pinned {
+    opacity: 1;
+  }
+
+  .nav-pin-btn.pinned {
+    color: #fbbf24;
+  }
+
+  .nav-pin-btn:hover {
+    color: #ffffff;
   }
 </style>

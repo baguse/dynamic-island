@@ -168,6 +168,8 @@ pub struct IslandSettings {
     #[serde(default = "default_true")]
     pub mascot_interactive: bool,
     pub autostart_enabled: bool,
+    #[serde(default)]
+    pub pinned_tabs: Vec<String>,
     #[serde(default = "default_shortcuts")]
     pub shortcuts: HashMap<String, String>,
 }
@@ -220,6 +222,7 @@ impl Default for IslandSettings {
             mascot_type: "cat".to_string(),
             mascot_interactive: true,
             autostart_enabled: false,
+            pinned_tabs: Vec::new(),
             shortcuts: default_shortcuts(),
         }
     }

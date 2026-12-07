@@ -177,6 +177,7 @@
         alt={customMascot.name}
         class="mascot-custom-img"
         class:pixelated={customMascot.pixelated}
+        class:cover-fit={customMascot.fit_mode === 'cover'}
         onerror={() => {
           failedCustomSrc = resolvedCustomSrc;
         }}
@@ -678,6 +679,11 @@
 
   .mascot-custom-img.pixelated {
     image-rendering: pixelated;
+  }
+
+  .mascot-custom-img.cover-fit {
+    object-fit: cover;
+    border-radius: 7px;
   }
 
   .mood-sleeping .mascot-custom-img {

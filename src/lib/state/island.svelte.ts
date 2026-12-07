@@ -1696,7 +1696,28 @@ class IslandStore {
 
   // --- Notifications ---
 
+  notificationHistory = $state<Array<NotificationItem & { receivedAt: string; read: boolean }>>([]);
+
+  get unreadNotificationsCount(): number {
+    return this.notificationHistory.filter((n) => !n.read).length;
+  }
+
+  markNotificationsRead() {
+    this.notificationHistory = this.notificationHistory.map((n) => ({ ...n, read: true }));
+  }
+
+  clearNotificationHistory() {
+    this.notificationHistory = [];
+  }
+
   async showNotification(notif: NotificationItem) {
+    const now = new Date();
+    const receivedAt = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    this.notificationHistory = [
+      { ...notif, receivedAt, read: false },
+      ...this.notificationHistory.filter((n) => n.id !== notif.id),
+    ].slice(0, 15);
+
     if (this.notificationTimeout) {
       clearTimeout(this.notificationTimeout);
       this.notificationTimeout = null;
@@ -1818,6 +1839,31 @@ class IslandStore {
     } catch (err) {
       console.debug('media_previous failed:', err);
     }
+  }
+
+  async seekMedia(positionMs: number) {
+    this.resetInactivityTimer();
+    const clamped = Math.max(0, Math.round(positionMs));
+    this.lastReportedMprisPosMs = clamped;
+    this.lastMediaAnchorPosMs = clamped;
+    this.lastMediaAnchorTime = Date.now();
+    this.interpolatedMediaMs = clamped;
+    if (this.currentMedia) {
+      this.currentMedia = { ...this.currentMedia, position_ms: clamped };
+    }
+    try {
+      await invoke('media_seek', { positionMs: clamped });
+    } catch (err) {
+      console.debug('media_seek failed:', err);
+    }
+  }
+
+  async togglePinnedTab(key: ModuleKey) {
+    const current = this.settings.pinned_tabs ?? [];
+    const next = current.includes(key)
+      ? current.filter((k) => k !== key)
+      : [...current, key];
+    await this.updateSettings({ pinned_tabs: next });
   }
 
   // --- Multi-Monitor Methods ---

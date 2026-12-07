@@ -115,6 +115,14 @@
     islandState.previousTrack();
   }
 
+  function handleProgressSeek(e: MouseEvent) {
+    e.stopPropagation();
+    if (!effectiveLengthMs || effectiveLengthMs <= 0) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    islandState.seekMedia(ratio * effectiveLengthMs);
+  }
+
   function handleBack(e: MouseEvent) {
     e.stopPropagation();
     islandState.openOverview();
@@ -180,7 +188,18 @@
     <!-- Progress bar -->
     {#if effectiveLengthMs}
       <div class="progress-section">
-        <div class="progress-bar-bg">
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div
+          class="progress-bar-bg seekable"
+          role="slider"
+          tabindex="0"
+          aria-label="Seek track position"
+          aria-valuemin={0}
+          aria-valuemax={effectiveLengthMs}
+          aria-valuenow={effectivePositionMs}
+          onclick={handleProgressSeek}
+          title="Click to seek"
+        >
           <div class="progress-bar-fill" style="width: {progressPercent()}%;"></div>
         </div>
         <div class="time-row">
@@ -390,14 +409,17 @@
       {:else if lyrics?.synced && lyrics.lines.length > 0}
         <div class="lyrics-lines">
           {#each lyrics.lines as line, idx (idx)}
-            <p
-              class="lyric-line"
+            <button
+              type="button"
+              class="lyric-line lyric-line-btn"
               class:active={idx === activeLyricIdx}
               class:past={activeLyricIdx >= 0 && idx < activeLyricIdx}
               data-lyric-idx={idx}
+              onclick={(e) => { e.stopPropagation(); islandState.seekMedia(line.time_ms); }}
+              title="Jump to {formatTime(line.time_ms)}"
             >
               {line.text}
-            </p>
+            </button>
           {/each}
         </div>
       {:else if lyrics?.plain_lyrics}
@@ -955,5 +977,29 @@
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;
     color: var(--island-text-secondary, #9ca3af);
+  }
+  .progress-bar-bg.seekable {
+    cursor: pointer;
+    transition: height 0.12s ease;
+  }
+
+  .progress-bar-bg.seekable:hover {
+    height: 6px;
+  }
+
+  .lyric-line-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    padding: 2px 4px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .lyric-line-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    opacity: 1;
   }
 </style>

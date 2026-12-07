@@ -72,6 +72,7 @@ export interface CustomMascot {
   id: string;
   name: string;
   pixelated: boolean;
+  fit_mode?: 'contain' | 'cover';
   default_image: string;
   state_images: Partial<Record<MascotState, string>>;
 }
@@ -80,6 +81,7 @@ export interface SaveCustomMascotInput {
   id?: string;
   name: string;
   pixelated: boolean;
+  fit_mode?: 'contain' | 'cover';
   default_image: string;
   state_images: Partial<Record<MascotState, string>>;
 }
@@ -287,6 +289,7 @@ export interface IslandSettings {
   mascot_type?: MascotType;
   mascot_interactive?: boolean;
   autostart_enabled: boolean;
+  pinned_tabs?: ModuleKey[];
   shortcuts: Record<string, string>;
 }
 

@@ -236,3 +236,41 @@ pub fn previous() -> Result<(), String> {
 pub fn previous() -> Result<(), String> {
     Ok(())
 }
+
+#[cfg(target_os = "linux")]
+pub fn seek_to(position_ms: u64) -> Result<(), String> {
+    let finder = PlayerFinder::new().map_err(|e| e.to_string())?;
+    let player = finder
+        .find_active()
+        .map_err(|e| e.to_string())
+        .or_else(|_| {
+            finder
+                .find_all()
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .next()
+                .ok_or_else(|| "No media players found".to_string())
+        })?;
+
+    let target_dur = std::time::Duration::from_millis(position_ms);
+    if let Ok(meta) = player.get_metadata() {
+        if let Some(track_id) = meta.track_id() {
+            if player.set_position(track_id, &target_dur).is_ok() {
+                return Ok(());
+            }
+        }
+    }
+
+    if let Ok(curr_dur) = player.get_position() {
+        let delta_us = (position_ms as i64 - curr_dur.as_millis() as i64) * 1000;
+        player.seek(delta_us).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    Err("Player does not support seeking".to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn seek_to(_position_ms: u64) -> Result<(), String> {
+    Ok(())
+}
