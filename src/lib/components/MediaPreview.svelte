@@ -83,11 +83,21 @@
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   }
 
+  const effectiveLengthMs = $derived(
+    media?.length_ms && media.length_ms > 0 ? media.length_ms : null
+  );
+
+  const effectivePositionMs = $derived(
+    islandState.isPlaying && islandState.interpolatedMediaMs > 0
+      ? islandState.interpolatedMediaMs
+      : (media?.position_ms ?? 0)
+  );
+
   const progressPercent = $derived(() => {
-    if (!media?.position_ms || !media?.length_ms || media.length_ms <= 0) {
+    if (!effectivePositionMs || !effectiveLengthMs || effectiveLengthMs <= 0) {
       return 0;
     }
-    return Math.min(100, Math.max(0, (media.position_ms / media.length_ms) * 100));
+    return Math.min(100, Math.max(0, (effectivePositionMs / effectiveLengthMs) * 100));
   });
 
   function handlePlayPause(e: MouseEvent) {
@@ -168,14 +178,14 @@
     </div>
 
     <!-- Progress bar -->
-    {#if media.length_ms}
+    {#if effectiveLengthMs}
       <div class="progress-section">
         <div class="progress-bar-bg">
           <div class="progress-bar-fill" style="width: {progressPercent()}%;"></div>
         </div>
         <div class="time-row">
-          <span>{formatTime(media.position_ms)}</span>
-          <span>{formatTime(media.length_ms)}</span>
+          <span>{formatTime(effectivePositionMs)}</span>
+          <span>{formatTime(effectiveLengthMs)}</span>
         </div>
       </div>
     {/if}

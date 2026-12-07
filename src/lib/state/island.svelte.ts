@@ -2057,18 +2057,24 @@ class IslandStore {
     let currentItem: PrayerTimeItem | null = null;
 
     for (const item of this.prayerSchedule.items) {
-      item.isPassed = item.timestamp <= now;
-      if (item.timestamp <= now && obligatory.includes(item.name)) {
+      const passed = item.timestamp <= now;
+      item.isPassed = passed;
+      item.is_passed = passed;
+      if (passed && obligatory.includes(item.name)) {
         currentItem = item;
       }
-      if (item.timestamp > now && obligatory.includes(item.name) && !nextItem) {
+      if (!passed && obligatory.includes(item.name) && !nextItem) {
         nextItem = item;
       }
     }
 
     for (const item of this.prayerSchedule.items) {
-      item.isNext = nextItem ? item.name === nextItem.name : false;
-      item.isCurrent = currentItem ? item.name === currentItem.name : false;
+      const isNext = nextItem ? item.name === nextItem.name : false;
+      const isCurrent = currentItem ? item.name === currentItem.name : false;
+      item.isNext = isNext;
+      item.is_next = isNext;
+      item.isCurrent = isCurrent;
+      item.is_current = isCurrent;
     }
 
     if (nextItem) {
@@ -2746,8 +2752,8 @@ class IslandStore {
   }
 
   private handleMediaUpdate(meta: MediaMetadata | null) {
-    this.currentMedia = meta;
     if (!meta || meta.status === 'Stopped') {
+      this.currentMedia = meta;
       this.stopLyricsPosTimer();
       this.currentLyrics = null;
       this.lastLyricsTrackKey = '';
@@ -2759,7 +2765,28 @@ class IslandStore {
 
     const key = `${meta.artist}::${meta.title}`.toLowerCase();
     const isNewTrack = key !== this.lastLyricsTrackKey;
-    const posMs = meta.position_ms ?? 0;
+    const prev = this.currentMedia;
+
+    // Preserve length_ms and art_url if the player temporarily omits them on a metadata/position update for the same track
+    const mergedMeta: MediaMetadata = !isNewTrack && prev
+      ? {
+          ...meta,
+          length_ms:
+            meta.length_ms && meta.length_ms > 0
+              ? meta.length_ms
+              : prev.length_ms,
+          art_url: meta.art_url ?? prev.art_url,
+        }
+      : {
+          ...meta,
+          length_ms:
+            meta.length_ms && meta.length_ms > 0
+              ? meta.length_ms
+              : null,
+        };
+
+    this.currentMedia = mergedMeta;
+    const posMs = mergedMeta.position_ms ?? 0;
 
     if (isNewTrack) {
       this.lastLyricsTrackKey = key;
@@ -2769,7 +2796,7 @@ class IslandStore {
       this.lastMediaAnchorTime = Date.now();
       this.interpolatedMediaMs = posMs;
       if (this.settings.show_lyrics_in_media || this.settings.show_lyrics_in_pill) {
-        this.fetchLyricsForTrack(meta);
+        this.fetchLyricsForTrack(mergedMeta);
       }
     } else {
       const currentInterp =

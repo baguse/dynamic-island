@@ -545,6 +545,8 @@ fn update_next_prayer(mut schedule: PrayerSchedule, now_ms: u64) -> PrayerSchedu
 
     for item in &mut schedule.items {
         item.is_passed = item.timestamp <= now_ms;
+        item.is_next = false;
+        item.is_current = false;
         if item.timestamp <= now_ms && obligatory_prayers.contains(&item.name.as_str()) {
             current_item = Some(item.clone());
         }
