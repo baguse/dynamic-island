@@ -226,6 +226,7 @@ export const DEFAULT_MODULE_ORDER = [
 ] as const;
 
 export type ModuleKey = (typeof DEFAULT_MODULE_ORDER)[number];
+export type PillModuleKey = ModuleKey | 'meeting';
 
 export interface FocusSession {
   isActive: boolean;

@@ -30,6 +30,7 @@ import {
   type TodoPriority,
   type FocusSession,
   type ModuleKey,
+  type PillModuleKey,
   type AudioSpectrumData,
   type WeatherData,
   type SkyTheme,
@@ -471,18 +472,20 @@ class IslandStore {
     return result;
   }
 
-  pinnedPillModule = $state<ModuleKey | null>(null);
+  pinnedPillModule = $state<PillModuleKey | null>(null);
 
-  get activePillModules(): ModuleKey[] {
-    if (this.isMeetingActive) return [];
-    const list: ModuleKey[] = [];
-    const pushUnique = (k: ModuleKey) => {
+  get activePillModules(): PillModuleKey[] {
+    const list: PillModuleKey[] = [];
+    const pushUnique = (k: PillModuleKey) => {
       if (!list.includes(k)) list.push(k);
     };
 
     // Urgent approval-required AI Agent always takes top priority
     if (this.hasActiveAgent && this.agent.state === 'review') {
       pushUnique('agent');
+    }
+    if (this.isMeetingActive) {
+      pushUnique('meeting');
     }
     if (this.isFocusActive && this.settings.show_focus_in_pill !== false) {
       pushUnique('focus');
@@ -498,7 +501,7 @@ class IslandStore {
     return list;
   }
 
-  get activePillModule(): ModuleKey | null {
+  get activePillModule(): PillModuleKey | null {
     const list = this.activePillModules;
     if (list.length === 0) return null;
     if (this.pinnedPillModule && list.includes(this.pinnedPillModule)) {
@@ -520,8 +523,8 @@ class IslandStore {
 
   get targetWidth(): number {
     if (this.mode === 'idle' || this.isCollapsing) {
-      if (this.isMeetingActive) return 340;
       const active = this.activePillModule;
+      if (active === 'meeting') return 360;
       if (active === 'focus') return 440;
       if (active === 'agent') return 340;
       if (active === 'editor') return 340;

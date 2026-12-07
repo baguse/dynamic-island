@@ -117,6 +117,7 @@
   function handlePet(e: MouseEvent) {
     if (settings.mascot_interactive === false) return;
     e.stopPropagation();
+    islandState.cancelHoverExpand(900);
 
     isPetting = true;
     const burstId = burstCounter++;

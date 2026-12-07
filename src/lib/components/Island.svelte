@@ -209,7 +209,7 @@
 
   let lastWheelCycleAt = 0;
   function handleCompactPillWheel(e: WheelEvent) {
-    if (islandState.mode !== 'idle' || islandState.isMeetingActive || islandState.activePillModules.length <= 1) {
+    if (islandState.mode !== 'idle' || islandState.activePillModules.length <= 1) {
       return;
     }
     const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
@@ -323,12 +323,16 @@
 
   function handleMeetingClick(e: MouseEvent) {
     e.stopPropagation();
+    if ((e.target as HTMLElement | null)?.closest('.pill-media-actions, .pill-cycle-btn')) {
+      return;
+    }
     // In meeting mode, clicking the island opens the Hardware Audio controls by default
     islandState.openHardware();
   }
 
   function handleMeetingAppRaise(e: MouseEvent) {
     e.stopPropagation();
+    islandState.cancelHoverExpand(900);
     // Bring the meeting window directly to front
     islandState.focusMeetingApp();
   }
@@ -546,7 +550,7 @@
       class:is-collapsing={islandState.isCollapsing}
       class:is-expanding={islandState.isExpanding}
     >
-      {#if islandState.isMeetingActive && islandState.meeting}
+      {#if islandState.activePillModule === 'meeting' && islandState.meeting}
         <!-- Compact Pill with Live Meeting / Call Mode (Zoom, Discord, Meet, Slack, Teams) -->
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
@@ -594,26 +598,80 @@
               </span>
             </div>
           </div>
-          <div class="pill-right">
+          <div
+            class="pill-right pill-media-actions pill-meeting-actions"
+            class:is-flush-right={islandState.activePillModules.length <= 1}
+            role="group"
+            aria-label="Meeting controls"
+            onmouseenter={() => islandState.cancelHoverExpand(400)}
+            onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+            onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
+            onwheel={handleMediaActionsWheel}
+          >
             <button
               type="button"
-              class="meeting-raise-app-btn"
-              onclick={handleMeetingAppRaise}
-              title="Bring {islandState.meeting.app_name} window to front"
+              class="pill-action-btn"
+              class:is-muted={islandState.isMicMuted}
+              class:is-mic-live={!islandState.isMicMuted}
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.toggleMicMute(); }}
+              title={islandState.isMicMuted ? 'Unmute Microphone' : 'Mute Microphone'}
+              aria-label={islandState.isMicMuted ? 'Unmute Microphone' : 'Mute Microphone'}
             >
-              ⤢ Focus App
-            </button>
-            <span
-              class="pill-badge pill-badge-meeting"
-              class:muted={islandState.meeting.is_muted || !islandState.meeting.mic_active}
-              title="Microphone is {islandState.meeting.is_muted || !islandState.meeting.mic_active ? 'Muted' : 'Live'}"
-            >
-              {#if islandState.meeting.is_muted || !islandState.meeting.mic_active}
-                🔴 Muted
+              {#if islandState.isMicMuted}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                  <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"></path>
+                  <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                  <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
               {:else}
-                🟢 Live
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                  <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
               {/if}
-            </span>
+            </button>
+            <button
+              type="button"
+              class="pill-action-btn"
+              class:is-muted={islandState.audio?.output_muted}
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.toggleOutputMute(); }}
+              title={islandState.audio?.output_muted ? 'Unmute Speaker' : 'Mute Speaker'}
+              aria-label={islandState.audio?.output_muted ? 'Unmute Speaker' : 'Mute Speaker'}
+            >
+              {#if islandState.audio?.output_muted || (islandState.audio?.output_volume ?? 50) === 0}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <line x1="23" y1="9" x2="17" y2="15"></line>
+                  <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+              {:else}
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+              {/if}
+            </button>
+            {#if pillVolumeToast !== null}
+              <span class="pill-volume-toast tabular-nums">{pillVolumeToast}%</span>
+            {/if}
+            <button
+              type="button"
+              class="pill-action-btn"
+              onclick={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); islandState.focusMeetingApp(); }}
+              title="Bring {islandState.meeting.app_name} window to front"
+              aria-label="Focus {islandState.meeting.app_name}"
+            >
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+            </button>
           </div>
         </div>
       {:else if islandState.activePillModule === 'focus' && islandState.isFocusActive}
@@ -967,14 +1025,14 @@
         </div>
       {/if}
 
-      {#if !islandState.isMeetingActive && islandState.activePillModules.length > 1}
+      {#if islandState.activePillModules.length > 1}
         {@const activeIdx = islandState.activePillModule ? islandState.activePillModules.indexOf(islandState.activePillModule) : 0}
         <button
           type="button"
           class="pill-cycle-btn tabular-nums"
-          onmouseenter={() => islandState.cancelHoverExpand()}
-          onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(); }}
-          onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(); }}
+          onmouseenter={() => islandState.cancelHoverExpand(400)}
+          onpointermove={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(400); }}
+          onpointerdown={(e) => { e.stopPropagation(); islandState.cancelHoverExpand(900); }}
           onwheel={handleCompactPillWheel}
           onclick={(e) => { e.stopPropagation(); islandState.cycleActivePillModule(); }}
           title="Switch active pill ({activeIdx + 1} of {islandState.activePillModules.length})"
@@ -2709,6 +2767,10 @@
 
   .pill-action-btn.is-muted {
     color: #f87171;
+  }
+
+  .pill-action-btn.is-mic-live {
+    color: #34d399;
   }
 
   .pill-action-btn.pill-action-focus-toggle.is-running {
