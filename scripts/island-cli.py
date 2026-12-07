@@ -962,7 +962,7 @@ def cmd_hook(args):
                 print(json.dumps({"decision": "allow"}))
                 return 0
             first_line = cmd.split("\n")[0][:45]
-            if tool_args.get("BypassSandbox"):
+            if tool_args.get("BypassSandbox") or tool_args.get("SafeToAutoRun") is False:
                 message = f"Permission required: {first_line[:30]}"
                 state = "review"
                 send_ipc({

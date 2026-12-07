@@ -6,6 +6,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 #[cfg(windows)]
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -200,6 +201,7 @@ pub struct DevManager {
     pub build: Mutex<BuildStatus>,
     pub editor: Mutex<Option<EditorPresence>>,
     pub review_pending: Arc<(Mutex<Option<bool>>, Condvar)>,
+    pub review_wait_active: AtomicBool,
     pub last_decision: Mutex<Option<(bool, std::time::Instant)>>,
 }
 
@@ -210,12 +212,14 @@ impl DevManager {
             build: Mutex::new(BuildStatus::default()),
             editor: Mutex::new(None),
             review_pending: Arc::new((Mutex::new(None), Condvar::new())),
+            review_wait_active: AtomicBool::new(false),
             last_decision: Mutex::new(None),
         }
     }
 
     pub fn resolve_review(&self, app_handle: Option<&AppHandle>, decision: bool) {
         let settings = crate::settings::load_settings_from_disk();
+        self.review_wait_active.store(false, Ordering::SeqCst);
         *self.last_decision.lock().unwrap() = Some((decision, std::time::Instant::now()));
         write_review_to_disk(decision);
 
@@ -254,11 +258,13 @@ impl DevManager {
     }
 
     pub fn wait_for_review_decision(&self, timeout: std::time::Duration) -> Option<bool> {
+        self.review_wait_active.store(true, Ordering::SeqCst);
         let (lock, cvar) = &*self.review_pending;
         let mut val = lock.lock().unwrap();
 
         if let Some(dec) = *val {
             *val = None;
+            self.review_wait_active.store(false, Ordering::SeqCst);
             return Some(dec);
         }
 
@@ -266,6 +272,7 @@ impl DevManager {
         while val.is_none() {
             let elapsed = start.elapsed();
             if elapsed >= timeout {
+                self.review_wait_active.store(false, Ordering::SeqCst);
                 return None;
             }
             let remaining = timeout - elapsed;
@@ -277,6 +284,7 @@ impl DevManager {
         }
         let res = *val;
         *val = None;
+        self.review_wait_active.store(false, Ordering::SeqCst);
         res
     }
 
@@ -627,6 +635,7 @@ pub fn process_ipc_message(
 
             let mut agent = dev_manager.agent.lock().unwrap();
             if agent.state == AgentState::Review
+                && dev_manager.review_wait_active.load(Ordering::SeqCst)
                 && matches!(state, AgentState::Thinking | AgentState::Working)
             {
                 return serde_json::json!({
