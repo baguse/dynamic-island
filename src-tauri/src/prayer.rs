@@ -393,10 +393,14 @@ pub fn get_prayer_schedule(
     let now_ms = get_current_epoch_ms();
 
     // Check memory cache
+    let today_gregorian = format!("{:04}-{:02}-{:02}", year, month, day);
     if !force {
         if let Ok(guard) = PRAYER_CACHE.lock() {
             if let Some((ref cached, ref instant)) = *guard {
-                if instant.elapsed() < CACHE_TTL && cached.city == geo.city {
+                if instant.elapsed() < CACHE_TTL
+                    && cached.city == geo.city
+                    && cached.date_gregorian == today_gregorian
+                {
                     return Ok(update_next_prayer(cached.clone(), now_ms));
                 }
             }

@@ -2006,7 +2006,7 @@ class IslandStore {
     }
   }
 
-  playPrayerSound(mode?: string) {
+  async playPrayerSound(mode?: string) {
     const selectedMode = mode || this.settings.prayer_audio_mode || 'chime';
     if (selectedMode === 'none' || selectedMode === 'system') {
       return;
@@ -2021,7 +2021,18 @@ class IslandStore {
       }
       if (!this.audioCtx) return;
       if (this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
+        try {
+          await Promise.race([
+            this.audioCtx.resume(),
+            new Promise((resolve) => setTimeout(resolve, 150)),
+          ]);
+        } catch {
+          return;
+        }
+      }
+      if ((this.audioCtx.state as string) !== 'running') {
+        // Avoid queueing chimes in a suspended AudioContext that would replay on a later click
+        return;
       }
 
       const now = this.audioCtx.currentTime;
