@@ -16,9 +16,17 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
-    name: Build & Release Linux Packages (.deb, .rpm, .tar.gz)
-    runs-on: ubuntu-22.04
+  build:
+    name: Build Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - name: Checkout repository
@@ -48,21 +56,13 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          key: ${{ matrix.arch }}
 
-      - name: Compute Release Tag & Version
+      - name: Compute Version
         id: versioning
         run: |
           VER=$(node -p "require('./package.json').version" 2>/dev/null || echo "0.1.0")
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
-          elif [[ "${{ github.ref_name }}" == "production" ]]; then
-            TAG="v${VER}-b${{ github.run_number }}"
-          else
-            TAG="v${VER}"
-          fi
-          echo "tag=${TAG}" >> $GITHUB_OUTPUT
           echo "version=${VER}" >> $GITHUB_OUTPUT
-          echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
 
       - name: Install Frontend Dependencies
         run: npm ci
@@ -83,9 +83,10 @@ jobs:
             cp scripts/antigravity-hook.py build-tar/bin/
           fi
           chmod +x build-tar/bin/dynamic-island
-          tar -czf "dynamic-island_${{ steps.versioning.outputs.version }}_linux_x64.tar.gz" -C build-tar .
+          tar -czf "dynamic-island_${{ steps.versioning.outputs.version }}_linux_${{ matrix.arch }}.tar.gz" -C build-tar .
 
       - name: Build VS Code Extension Package (.vsix)
+        if: matrix.arch == 'x64'
         run: |
           if [ -d "extensions/vscode" ]; then
             cd extensions/vscode
@@ -94,16 +95,57 @@ jobs:
             cd ../..
           fi
 
-      - name: Collect Release Artifacts
-        id: collect
+      - name: Collect Build Artifacts
         run: |
           mkdir -p release-artifacts
           find src-tauri/target/release/bundle/deb -name "*.deb" -exec cp {} release-artifacts/ \; 2>/dev/null || true
           find src-tauri/target/release/bundle/rpm -name "*.rpm" -exec cp {} release-artifacts/ \; 2>/dev/null || true
           cp dynamic-island_*.tar.gz release-artifacts/ 2>/dev/null || true
-          find extensions/vscode -name "*.vsix" -exec cp {} release-artifacts/ \; 2>/dev/null || true
-          echo "=== Release Artifacts ==="
+          if [ "${{ matrix.arch }}" = "x64" ]; then
+            find extensions/vscode -name "*.vsix" -exec cp {} release-artifacts/ \; 2>/dev/null || true
+          fi
+          echo "=== Artifacts (${{ matrix.arch }}) ==="
           ls -lh release-artifacts/
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts-${{ matrix.arch }}
+          path: release-artifacts/*
+
+  release:
+    name: Publish Multi-Arch Release
+    needs: build
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute Release Tag & Version
+        id: versioning
+        run: |
+          VER=$(node -p "require('./package.json').version" 2>/dev/null || echo "0.1.0")
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ "${{ github.ref_name }}" == "production" ]]; then
+            TAG="v${VER}-b${{ github.run_number }}"
+          else
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          echo "version=${VER}" >> $GITHUB_OUTPUT
+          echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
+
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-artifacts-*
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: List Combined Release Artifacts
+        run: ls -lh release-artifacts/
 
       - name: Publish Release Packages to GitHub
         uses: softprops/action-gh-release@v2
@@ -114,28 +156,26 @@ jobs:
           body: |
             ### 🏝️ Linux Dynamic Island Release ${{ steps.versioning.outputs.tag }}
 
-            Automated release build for Linux (x86_64 / amd64) and VS Code Extension.
+            Automated release build for Linux (`x86_64 / amd64` & `aarch64 / arm64`) and VS Code Extension.
 
             #### Available Packages:
-            - **Debian / Ubuntu**: `.deb` package
+            - **Debian / Ubuntu**: `.deb` packages (`amd64` & `arm64`)
               ```bash
-              sudo dpkg -i dynamic-island_*_amd64.deb
+              sudo dpkg -i dynamic-island_*_amd64.deb   # or *_arm64.deb
               ```
-            - **Fedora / RHEL / openSUSE**: `.rpm` package
+            - **Fedora / RHEL / openSUSE**: `.rpm` packages (`x86_64` & `aarch64`)
               ```bash
-              sudo dnf install dynamic-island-*.x86_64.rpm
+              sudo dnf install dynamic-island-*.x86_64.rpm   # or *.aarch64.rpm
               ```
-            - **Generic Linux**: Standalone `.tar.gz` bundle (with embedded `island-cli`)
+            - **Generic Linux**: Standalone `.tar.gz` bundles (with embedded `island-cli`)
               ```bash
-              tar -xzf dynamic-island_*_linux_x64.tar.gz
+              tar -xzf dynamic-island_*_linux_x64.tar.gz   # or *_linux_arm64.tar.gz
               ./bin/dynamic-island
               ```
             - **VS Code Extension**: `.vsix` package
-              Install via VS Code / Cursor / Windsurf command line:
               ```bash
               code --install-extension dynamic-island-presence-*.vsix
               ```
-              Or via Extensions menu → `Install from VSIX...`
 
             - **Commit**: `${{ github.sha }}`
             - **Date**: ${{ steps.versioning.outputs.date }}
