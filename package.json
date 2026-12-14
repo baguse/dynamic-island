@@ -1,7 +1,7 @@
 {
   "name": "linux-dynamic-island",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "tauri": "tauri",
     "build:deb": "npx tauri build --bundles deb",
-    "build:rpm": "npx tauri build --bundles rpm"
+    "build:rpm": "npx tauri build --bundles rpm",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "dependencies": {
     "@crabnebula/tauri-plugin-drag": "^2.1.0",

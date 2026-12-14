@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "dynamic-island",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "identifier": "com.dynamicisland.app",
   "build": {
     "frontendDist": "../dist",
@@ -30,7 +30,9 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "**"
+        ]
       }
     }
   },
