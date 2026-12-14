@@ -145,6 +145,7 @@ jobs:
       - name: Publish packages to RepoDock
         uses: R3poDock/publish-action@v1
         with:
+          api-url: https://api-repodock.baguse.my.id
           token: ${{ secrets.REPODOCK_TOKEN }}
           repository: baguse-corp/dynamic-island
           files: release-artifacts/*.deb
