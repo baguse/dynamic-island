@@ -147,6 +147,6 @@ jobs:
         with:
           api-url: https://api-repodock.baguse.my.id
           token: ${{ secrets.REPODOCK_TOKEN }}
-          repository: baguse-corp/dynamic-island
+          repository: baguse/dynamic-island
           files: release-artifacts/*.deb
           channel: stable
