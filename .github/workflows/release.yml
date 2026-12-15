@@ -41,7 +41,7 @@ jobs:
             build-essential curl wget file \
             libwebkit2gtk-4.1-dev libgtk-3-dev libcairo2-dev \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
-            rpm patchelf
+            rpm patchelf zstd
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -85,6 +85,60 @@ jobs:
           chmod +x build-tar/bin/dynamic-island
           tar -czf "dynamic-island_${{ steps.versioning.outputs.version }}_linux_${{ matrix.arch }}.tar.gz" -C build-tar .
 
+      - name: Build Arch Linux Package (.pkg.tar.zst)
+        run: |
+          VER="${{ steps.versioning.outputs.version }}"
+          ARCH="${{ matrix.arch == 'arm64' && 'aarch64' || 'x86_64' }}"
+          STAGE="build-arch"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}/usr/bin" "${STAGE}/usr/share/applications" "${STAGE}/usr/share/icons/hicolor/128x128/apps" "${STAGE}/usr/share/icons/hicolor/32x32/apps"
+
+          cp src-tauri/target/release/dynamic-island "${STAGE}/usr/bin/dynamic-island"
+          chmod 755 "${STAGE}/usr/bin/dynamic-island"
+          if [ -f "scripts/island-cli.py" ]; then
+            cp scripts/island-cli.py "${STAGE}/usr/bin/island-cli"
+            chmod 755 "${STAGE}/usr/bin/island-cli"
+          fi
+
+          # Reuse generated .desktop from deb bundle if present, else create one
+          DESKTOP_SRC=$(find src-tauri/target/release/bundle/deb -name "*.desktop" | head -n 1 || true)
+          if [ -n "${DESKTOP_SRC}" ]; then
+            cp "${DESKTOP_SRC}" "${STAGE}/usr/share/applications/dynamic-island.desktop"
+          else
+            printf "[Desktop Entry]\nName=Dynamic Island\nExec=/usr/bin/dynamic-island\nIcon=dynamic-island\nType=Application\nCategories=Utility;\n" > "${STAGE}/usr/share/applications/dynamic-island.desktop"
+          fi
+          cp src-tauri/icons/128x128.png "${STAGE}/usr/share/icons/hicolor/128x128/apps/dynamic-island.png"
+          cp src-tauri/icons/32x32.png "${STAGE}/usr/share/icons/hicolor/32x32/apps/dynamic-island.png"
+
+          PKG_SIZE=$(du -sb "${STAGE}/usr" | awk '{print $1}')
+          BUILD_DATE=$(date +%s)
+          cat <<EOF | sed 's/^          //' > "${STAGE}/.PKGINFO"
+          pkgname = dynamic-island
+          pkgbase = dynamic-island
+          pkgver = ${VER}-1
+          pkgdesc = A floating Linux Dynamic Island built with Tauri 2 and Svelte 5
+          url = https://github.com/baguse/dynamic-island
+          builddate = ${BUILD_DATE}
+          packager = GitHub Actions <actions@github.com>
+          size = ${PKG_SIZE}
+          arch = ${ARCH}
+          license = MIT
+          depend = webkit2gtk-4.1
+          depend = gtk3
+          depend = libayatana-appindicator
+          depend = python
+          depend = curl
+          optdepend = pipewire-pulse: audio controls, visualizer, and meeting mic detection
+          optdepend = wireplumber: PipeWire volume and device fallback (wpctl)
+          optdepend = xclip: clipboard manager support
+          optdepend = wmctrl: meeting window detection and Focus App button
+          optdepend = xdg-utils: opening files and URLs from Drop Shelf and Ports
+          optdepend = git: Git repository status HUD
+          optdepend = docker: Docker container monitoring
+          EOF
+
+          tar --owner=0 --group=0 --zstd -cf "dynamic-island-${VER}-1-${ARCH}.pkg.tar.zst" -C "${STAGE}" .PKGINFO usr
+
       - name: Build VS Code Extension Package (.vsix)
         if: matrix.arch == 'x64'
         run: |
@@ -100,6 +154,7 @@ jobs:
           mkdir -p release-artifacts
           find src-tauri/target/release/bundle/deb -name "*.deb" -exec cp {} release-artifacts/ \; 2>/dev/null || true
           find src-tauri/target/release/bundle/rpm -name "*.rpm" -exec cp {} release-artifacts/ \; 2>/dev/null || true
+          cp dynamic-island-*.pkg.tar.zst release-artifacts/ 2>/dev/null || true
           cp dynamic-island_*.tar.gz release-artifacts/ 2>/dev/null || true
           if [ "${{ matrix.arch }}" = "x64" ]; then
             find extensions/vscode -name "*.vsix" -exec cp {} release-artifacts/ \; 2>/dev/null || true
@@ -166,6 +221,10 @@ jobs:
             - **Fedora / RHEL / openSUSE**: `.rpm` packages (`x86_64` & `aarch64`)
               ```bash
               sudo dnf install dynamic-island-*.x86_64.rpm   # or *.aarch64.rpm
+              ```
+            - **Arch Linux / Manjaro / EndeavourOS**: `.pkg.tar.zst` packages (`x86_64` & `aarch64`)
+              ```bash
+              sudo pacman -U dynamic-island-*.pkg.tar.zst
               ```
             - **Generic Linux**: Standalone `.tar.gz` bundles (with embedded `island-cli`)
               ```bash
