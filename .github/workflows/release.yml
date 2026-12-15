@@ -250,4 +250,5 @@ jobs:
           files: |
             release-artifacts/*.deb
             release-artifacts/*.rpm
+            release-artifacts/*.pkg.tar.zst
           channel: stable
