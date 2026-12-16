@@ -469,6 +469,7 @@
       todo: () => islandState.openTodo(),
       focus: () => islandState.openFocus(),
       prayer: () => islandState.openPrayer(),
+      passwords: () => islandState.openPasswords(),
       system: () => islandState.openSystem(),
       settings: () => islandState.openSettings(),
     };
