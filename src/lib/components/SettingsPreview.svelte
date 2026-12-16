@@ -166,6 +166,7 @@
     todo: { label: 'To-Do List & Tasks', icon: '📝', settingKey: 'show_todo_in_pill' },
     focus: { label: 'Focus Mode & Pomodoro', icon: '🔥', settingKey: 'show_focus_in_pill' },
     prayer: { label: 'Islamic Prayer Reminder', icon: '🕌', settingKey: 'show_prayer_in_pill' },
+    passwords: { label: 'Password Vault', icon: '🔐', settingKey: 'show_passwords_in_pill' },
   };
 
   interface ThemeDef {
@@ -379,6 +380,8 @@
       islandState.updateSettings({ show_todo_in_pill: !settings.show_todo_in_pill });
     } else if (module === 'focus') {
       islandState.updateSettings({ show_focus_in_pill: !settings.show_focus_in_pill });
+    } else if (module === 'passwords') {
+      islandState.updateSettings({ show_passwords_in_pill: settings.show_passwords_in_pill === false });
     } else if (module === 'autostart') {
       islandState.updateSettings({ autostart_enabled: !settings.autostart_enabled });
     }

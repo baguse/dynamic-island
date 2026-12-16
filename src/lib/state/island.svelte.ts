@@ -41,6 +41,10 @@ import {
   type MeetingInfo,
   type CustomMascot,
   type SaveCustomMascotInput,
+  type VaultEntry,
+  type SaveVaultEntryInput,
+  type VaultStatus,
+  type PasswordGenOptions,
 } from '../types';
 
 export const FUNNY_FOCUS_QUOTES = [
@@ -98,6 +102,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   show_shelf_in_pill: true,
   show_clipboard_in_pill: true,
   show_todo_in_pill: true,
+  show_passwords_in_pill: true,
   show_focus_in_pill: true,
   show_prayer_in_pill: true,
   prayer_city: null,
@@ -160,6 +165,7 @@ export const BASE_DIMENSIONS: Record<IslandMode, IslandDimensions> = {
   todo: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
   focus: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
   prayer: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
+  passwords: { width: DASHBOARD_WIDTH, height: DASHBOARD_HEIGHT },
 };
 
 class IslandStore {
@@ -841,6 +847,7 @@ class IslandStore {
       case 'todo':      await this.openTodo();          break;
       case 'focus':     await this.openFocus();         break;
       case 'prayer':    await this.openPrayer();        break;
+      case 'passwords': await this.openPasswords();     break;
       default:          await this.setMode(panel);       break;
     }
   }
@@ -1154,6 +1161,90 @@ class IslandStore {
       console.error('Failed to copy shelf file for file manager:', err);
       return false;
     }
+  }
+
+  // --- Password Vault Module ---
+
+  vaultStatus = $state<VaultStatus>({ initialized: false, unlocked: false, entry_count: 0 });
+  vaultEntries = $state<VaultEntry[]>([]);
+
+  async openPasswords() {
+    await this.refreshVaultStatus();
+    await this.setMode('passwords');
+  }
+
+  async refreshVaultStatus() {
+    try {
+      const st = await invoke<VaultStatus>('get_vault_status');
+      this.vaultStatus = st;
+      if (st.unlocked) {
+        this.vaultEntries = await invoke<VaultEntry[]>('list_vault_entries');
+      } else {
+        this.vaultEntries = [];
+      }
+    } catch (err) {
+      console.debug('get_vault_status note:', err);
+    }
+  }
+
+  async setupVault(masterPassword: string) {
+    const st = await invoke<VaultStatus>('setup_vault', { masterPassword });
+    this.vaultStatus = st;
+    this.vaultEntries = [];
+    return st;
+  }
+
+  async unlockVault(masterPassword: string) {
+    const entries = await invoke<VaultEntry[]>('unlock_vault', { masterPassword });
+    this.vaultEntries = entries;
+    this.vaultStatus = { initialized: true, unlocked: true, entry_count: entries.length };
+    return entries;
+  }
+
+  async lockVault() {
+    const st = await invoke<VaultStatus>('lock_vault');
+    this.vaultStatus = st;
+    this.vaultEntries = [];
+    return st;
+  }
+
+  async saveVaultEntry(input: SaveVaultEntryInput) {
+    const saved = await invoke<VaultEntry>('save_vault_entry', { input });
+    const idx = this.vaultEntries.findIndex((e) => e.id === saved.id);
+    if (idx >= 0) {
+      const next = [...this.vaultEntries];
+      next[idx] = saved;
+      this.vaultEntries = next;
+    } else {
+      this.vaultEntries = [saved, ...this.vaultEntries];
+    }
+    this.vaultStatus = { ...this.vaultStatus, entry_count: this.vaultEntries.length };
+    return saved;
+  }
+
+  async deleteVaultEntry(id: string) {
+    await invoke('delete_vault_entry', { id });
+    this.vaultEntries = this.vaultEntries.filter((e) => e.id !== id);
+    this.vaultStatus = { ...this.vaultStatus, entry_count: this.vaultEntries.length };
+  }
+
+  async generateVaultPassword(opts: PasswordGenOptions): Promise<string> {
+    return await invoke<string>('generate_vault_password', { opts });
+  }
+
+  async exportVaultEncrypted(exportPassword: string): Promise<string> {
+    return await invoke<string>('export_vault_encrypted', { exportPassword });
+  }
+
+  async importVaultEncrypted(payload: string, importPassword: string, merge = true) {
+    const entries = await invoke<VaultEntry[]>('import_vault_encrypted', {
+      payload,
+      importPassword,
+      merge,
+    });
+    this.vaultEntries = entries;
+    this.vaultStatus = { ...this.vaultStatus, entry_count: entries.length };
+    return entries;
   }
 
   // --- To-Do Module ---
@@ -2580,6 +2671,7 @@ class IslandStore {
     this.refreshClipboard();
     this.refreshShelf();
     this.refreshTodos();
+    this.refreshVaultStatus();
 
     // 11b. Prayer schedule listener & ticker
     try {

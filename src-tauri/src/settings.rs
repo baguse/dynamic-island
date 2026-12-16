@@ -122,6 +122,8 @@ pub struct IslandSettings {
     #[serde(default = "default_true")]
     pub show_todo_in_pill: bool,
     #[serde(default = "default_true")]
+    pub show_passwords_in_pill: bool,
+    #[serde(default = "default_true")]
     pub show_focus_in_pill: bool,
     #[serde(default = "default_true")]
     pub show_prayer_in_pill: bool,
@@ -198,6 +200,7 @@ impl Default for IslandSettings {
             show_shelf_in_pill: true,
             show_clipboard_in_pill: true,
             show_todo_in_pill: true,
+            show_passwords_in_pill: true,
             show_focus_in_pill: true,
             show_prayer_in_pill: true,
             prayer_city: None,

@@ -20,6 +20,7 @@
   import TodoPreview from './TodoPreview.svelte';
   import FocusPreview from './FocusPreview.svelte';
   import PrayerPreview from './PrayerPreview.svelte';
+  import PasswordsPreview from './PasswordsPreview.svelte';
   import AudioEqualizer from './AudioEqualizer.svelte';
   import AmbientSkyCanvas from './AmbientSkyCanvas.svelte';
   import PixelMascot from './PixelMascot.svelte';
@@ -378,6 +379,7 @@
     todo: 'To-Do List',
     focus: 'Focus Mode',
     prayer: 'Prayer Times',
+    passwords: 'Password Vault',
     system: 'System Monitor',
     expanded: 'System Monitor',
     settings: 'Settings',
@@ -406,7 +408,7 @@
   const CATEGORY_MEMBERS: Record<string, string[]> = {
     PERSONAL: ['prayer', 'todo', 'focus'],
     DEVELOPER: ['agent', 'git', 'editor', 'ports', 'docker'],
-    TOOLS: ['media', 'mic', 'clipboard', 'shelf'],
+    TOOLS: ['media', 'mic', 'clipboard', 'shelf', 'passwords'],
   };
 
   const pinnedRailModules = $derived.by(() => {
@@ -445,6 +447,7 @@
       if (key === 'todo' && !settings.show_todo_in_pill) continue;
       if (key === 'focus' && settings.show_focus_in_pill === false) continue;
       if (key === 'prayer' && !settings.show_prayer_in_pill) continue;
+      if (key === 'passwords' && settings.show_passwords_in_pill === false) continue;
       out.push(key);
     }
     return out;
@@ -1439,6 +1442,8 @@
                         <span>🔥</span>
                       {:else if modKey === 'prayer'}
                         <span>🕌</span>
+                      {:else if modKey === 'passwords'}
+                        <span>🔐</span>
                       {/if}
                     </div>
 
@@ -1477,6 +1482,8 @@
                           {islandState.isFocusActive ? `${islandState.focusRemainingFormatted} • ${islandState.focusSession.label}` : 'Lock in & Pomodoro'}
                         {:else if modKey === 'prayer'}
                           {islandState.nextPrayer ? `${islandState.nextPrayer.name} ${islandState.nextPrayer.time}` : 'Daily Schedule'}
+                        {:else if modKey === 'passwords'}
+                          {islandState.vaultStatus.unlocked ? `Unlocked (${islandState.vaultStatus.entry_count})` : islandState.vaultStatus.initialized ? 'Locked' : 'Setup Vault'}
                         {/if}
                       </span>
                     </div>
@@ -1610,6 +1617,8 @@
                     <FocusPreview />
                   {:else if activePanelMode === 'prayer'}
                     <PrayerPreview />
+                  {:else if activePanelMode === 'passwords'}
+                    <PasswordsPreview />
                   {/if}
                 </div>
               {/key}

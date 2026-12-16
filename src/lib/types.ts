@@ -1,4 +1,4 @@
-export type IslandMode = 'idle' | 'expanded' | 'agent' | 'media' | 'notification' | 'system' | 'settings' | 'git' | 'editor' | 'ports' | 'docker' | 'hardware' | 'clipboard' | 'shelf' | 'todo' | 'focus' | 'prayer';
+export type IslandMode = 'idle' | 'expanded' | 'agent' | 'media' | 'notification' | 'system' | 'settings' | 'git' | 'editor' | 'ports' | 'docker' | 'hardware' | 'clipboard' | 'shelf' | 'todo' | 'focus' | 'prayer' | 'passwords';
 
 export interface IslandDimensions {
   width: number;
@@ -226,6 +226,7 @@ export const DEFAULT_MODULE_ORDER = [
   'todo',
   'focus',
   'prayer',
+  'passwords',
 ] as const;
 
 export type ModuleKey = (typeof DEFAULT_MODULE_ORDER)[number];
@@ -265,6 +266,7 @@ export interface IslandSettings {
   show_shelf_in_pill: boolean;
   show_clipboard_in_pill: boolean;
   show_todo_in_pill: boolean;
+  show_passwords_in_pill?: boolean;
   show_focus_in_pill: boolean;
   show_prayer_in_pill: boolean;
   prayer_city?: string | null;
@@ -291,6 +293,42 @@ export interface IslandSettings {
   autostart_enabled: boolean;
   pinned_tabs?: ModuleKey[];
   shortcuts: Record<string, string>;
+}
+
+export interface VaultEntry {
+  id: string;
+  service: string;
+  username: string;
+  password: string;
+  url: string;
+  notes: string;
+  category: string;
+  updated_at: number;
+}
+
+export interface SaveVaultEntryInput {
+  id?: string;
+  service: string;
+  username: string;
+  password: string;
+  url: string;
+  notes: string;
+  category: string;
+}
+
+export interface VaultStatus {
+  initialized: boolean;
+  unlocked: boolean;
+  entry_count: number;
+}
+
+export interface PasswordGenOptions {
+  length: number;
+  uppercase: boolean;
+  lowercase: boolean;
+  numbers: boolean;
+  symbols: boolean;
+  exclude_ambiguous: boolean;
 }
 
 export interface PortInfo {

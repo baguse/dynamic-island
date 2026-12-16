@@ -11,6 +11,7 @@ mod media;
 mod settings;
 mod system;
 mod tray;
+mod vault;
 mod weather;
 mod todo;
 mod prayer;
@@ -30,6 +31,7 @@ pub struct AppState {
     pub clipboard_manager: Arc<clipboard::ClipboardManager>,
     pub shelf_manager: Arc<drop_shelf::ShelfManager>,
     pub todo_manager: Arc<todo::TodoManager>,
+    pub vault_manager: vault::VaultManager,
     pub last_programmatic_pos: Mutex<Option<(i32, i32, std::time::Instant)>>,
     pub pending_user_pos: Mutex<Option<(f64, f64, Option<String>, std::time::Instant)>>,
     pub is_user_dragging: AtomicBool,
@@ -1096,6 +1098,67 @@ fn test_prayer_notification(app: tauri::AppHandle, prayer_name: Option<String>) 
     Ok(())
 }
 
+#[tauri::command]
+fn get_vault_status(state: State<'_, AppState>) -> vault::VaultStatus {
+    state.vault_manager.status()
+}
+
+#[tauri::command]
+fn setup_vault(state: State<'_, AppState>, master_password: String) -> Result<vault::VaultStatus, String> {
+    state.vault_manager.setup(&master_password)
+}
+
+#[tauri::command]
+fn unlock_vault(state: State<'_, AppState>, master_password: String) -> Result<Vec<vault::VaultEntry>, String> {
+    state.vault_manager.unlock(&master_password)
+}
+
+#[tauri::command]
+fn lock_vault(state: State<'_, AppState>) -> vault::VaultStatus {
+    state.vault_manager.lock()
+}
+
+#[tauri::command]
+fn list_vault_entries(state: State<'_, AppState>) -> Result<Vec<vault::VaultEntry>, String> {
+    state.vault_manager.list_entries()
+}
+
+#[tauri::command]
+fn save_vault_entry(
+    state: State<'_, AppState>,
+    input: vault::SaveVaultEntryInput,
+) -> Result<vault::VaultEntry, String> {
+    state.vault_manager.save_entry(input)
+}
+
+#[tauri::command]
+fn delete_vault_entry(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.vault_manager.delete_entry(&id)
+}
+
+#[tauri::command]
+fn generate_vault_password(opts: vault::PasswordGenOptions) -> Result<String, String> {
+    vault::generate_strong_password(&opts)
+}
+
+#[tauri::command]
+fn export_vault_encrypted(
+    state: State<'_, AppState>,
+    export_password: String,
+) -> Result<String, String> {
+    state.vault_manager.export_encrypted(&export_password)
+}
+
+#[tauri::command]
+fn import_vault_encrypted(
+    state: State<'_, AppState>,
+    payload: String,
+    import_password: String,
+    merge: bool,
+) -> Result<Vec<vault::VaultEntry>, String> {
+    state.vault_manager.import_encrypted(&payload, &import_password, merge)
+}
+
 /// Register (or re-register) all global keyboard shortcuts from settings.
 /// Existing shortcuts are unregistered first to handle remaps cleanly.
 fn apply_global_shortcuts(app: &tauri::AppHandle) {
@@ -1167,6 +1230,7 @@ pub fn run() {
             clipboard_manager,
             shelf_manager,
             todo_manager,
+            vault_manager: vault::VaultManager::new(),
             last_programmatic_pos: Mutex::new(None),
             pending_user_pos: Mutex::new(None),
             is_user_dragging: AtomicBool::new(false),
@@ -1494,6 +1558,16 @@ pub fn run() {
             mascot::list_custom_mascots,
             mascot::save_custom_mascot,
             mascot::delete_custom_mascot,
+            get_vault_status,
+            setup_vault,
+            unlock_vault,
+            lock_vault,
+            list_vault_entries,
+            save_vault_entry,
+            delete_vault_entry,
+            generate_vault_password,
+            export_vault_encrypted,
+            import_vault_encrypted,
         ])
         .run(tauri::generate_context!())
         .expect("error while running dynamic-island application");
