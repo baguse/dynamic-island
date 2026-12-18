@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { getVersion } from '@tauri-apps/api/app';
   import { invoke } from '@tauri-apps/api/core';
   import IslandHeader from './IslandHeader.svelte';
   import PixelMascot from './PixelMascot.svelte';
@@ -6,6 +8,17 @@
   import type { IslandTheme, ModuleKey, IslandSettings, MascotState, CustomMascot } from '../types';
 
   const settings = $derived(islandState.settings);
+  let appVersion = $state(__APP_VERSION__);
+
+  onMount(() => {
+    getVersion()
+      .then((version) => {
+        if (version) appVersion = version;
+      })
+      .catch(() => {
+        // Fallback to build-time __APP_VERSION__ outside Tauri runtime.
+      });
+  });
 
   const CUSTOM_MASCOT_STATES: Array<{ key: MascotState; label: string; icon: string }> = [
     { key: 'sleeping', label: 'Sleeping', icon: '😴' },
@@ -1672,6 +1685,25 @@
           <span class="toggle-thumb"></span>
         </button>
       </div>
+
+      <div class="setting-item">
+        <div class="setting-info">
+          <span class="setting-name">Check for Updates on Startup</span>
+          <span class="setting-desc">Check GitHub Releases automatically on launch</span>
+        </div>
+        <button
+          type="button"
+          class="toggle-switch"
+          class:checked={settings.auto_check_updates !== false}
+          onclick={() =>
+            islandState.updateSettings({
+              auto_check_updates: !(settings.auto_check_updates !== false),
+            })}
+          aria-label="Toggle automatic update check on startup"
+        >
+          <span class="toggle-thumb"></span>
+        </button>
+      </div>
     </div>
 
     <!-- Section 8: About Me & App Info -->
@@ -1729,12 +1761,51 @@
         </div>
 
         <div class="about-app-meta">
-          <span class="app-meta-name">Linux Dynamic Island <strong>v0.1.0</strong></span>
+          <span class="app-meta-name">Linux Dynamic Island <strong>v{appVersion}</strong></span>
           <div class="app-stack-pills">
             <span class="stack-pill">Tauri 2</span>
             <span class="stack-pill">Svelte 5</span>
             <span class="stack-pill">Rust</span>
             <span class="stack-pill">MIT</span>
+          </div>
+        </div>
+
+        <div class="about-update-row">
+          <span
+            class="about-update-status"
+            class:available={islandState.updateStatus === 'available'}
+            class:error={islandState.updateStatus === 'error'}
+          >
+            {#if islandState.updateStatus === 'checking'}
+              Checking GitHub Releases...
+            {:else if islandState.updateStatus === 'available' && islandState.updateInfo}
+              Update available: <strong>v{islandState.updateInfo.latest_version}</strong>
+            {:else if islandState.updateStatus === 'up-to-date'}
+              Up to date (v{appVersion})
+            {:else if islandState.updateStatus === 'error'}
+              {islandState.updateError ?? 'Failed to check for updates'}
+            {:else}
+              GitHub Releases
+            {/if}
+          </span>
+          <div class="about-update-actions">
+            {#if islandState.updateStatus === 'available' && islandState.updateInfo}
+              <button
+                type="button"
+                class="about-link-pill primary"
+                onclick={() => openExternalUrl(islandState.updateInfo!.release_url)}
+              >
+                Download v{islandState.updateInfo.latest_version}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="about-link-pill"
+              disabled={islandState.updateStatus === 'checking'}
+              onclick={() => islandState.checkForUpdates({ silent: false })}
+            >
+              {islandState.updateStatus === 'checking' ? 'Checking...' : 'Check for Updates'}
+            </button>
           </div>
         </div>
       </div>
@@ -3448,6 +3519,40 @@
 
   .app-meta-name strong {
     color: var(--island-text-secondary, #9ca3af);
+  }
+
+  .about-update-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--island-card-border, rgba(255, 255, 255, 0.08));
+  }
+
+  .about-update-status {
+    font-size: 10.5px;
+    color: var(--island-text-muted, #6b7280);
+  }
+
+  .about-update-status.available {
+    color: #34d399;
+  }
+
+  .about-update-status.error {
+    color: #f87171;
+  }
+
+  .about-update-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .about-link-pill:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   .app-stack-pills {

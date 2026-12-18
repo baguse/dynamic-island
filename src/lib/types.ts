@@ -244,6 +244,16 @@ export interface FocusSession {
   totalMinutesToday: number;
 }
 
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_url: string;
+  release_name: string | null;
+  published_at: string | null;
+  notes: string | null;
+}
+
 export interface IslandSettings {
   theme: IslandTheme;
   hover_expand_enabled: boolean;
@@ -290,6 +300,7 @@ export interface IslandSettings {
   mascot_enabled?: boolean;
   mascot_type?: MascotType;
   mascot_interactive?: boolean;
+  auto_check_updates?: boolean;
   autostart_enabled: boolean;
   pinned_tabs?: ModuleKey[];
   shortcuts: Record<string, string>;

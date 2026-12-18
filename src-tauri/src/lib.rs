@@ -11,6 +11,7 @@ mod media;
 mod settings;
 mod system;
 mod tray;
+mod updater;
 mod vault;
 mod weather;
 mod todo;
@@ -752,6 +753,13 @@ async fn docker_start_container(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || dev_hub::docker_start(&id))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn check_for_updates() -> Result<updater::UpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(updater::check_for_updates)
+        .await
+        .map_err(|e| format!("Update check task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -1519,6 +1527,7 @@ pub fn run() {
             docker_restart_container,
             docker_stop_container,
             docker_start_container,
+            check_for_updates,
             open_url_in_browser,
             get_audio_status,
             toggle_mic_mute,

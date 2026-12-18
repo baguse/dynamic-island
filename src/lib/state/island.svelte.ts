@@ -23,6 +23,7 @@ import {
   type AudioStatus,
   type AudioOutputDevice,
   type ClipboardData,
+  type UpdateCheckResult,
   type ClipboardItem,
   type SnippetItem,
   type ShelfItem,
@@ -126,6 +127,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   mascot_enabled: true,
   mascot_type: 'cat',
   mascot_interactive: true,
+  auto_check_updates: true,
   autostart_enabled: false,
   shortcuts: {
     toggle: 'Super+Shift+I',
@@ -198,6 +200,9 @@ class IslandStore {
   monitors = $state<MonitorInfo[]>([]);
   telemetry = $state<SystemTelemetry | null>(null);
   settings = $state<IslandSettings>({ ...DEFAULT_SETTINGS });
+  updateStatus = $state<'idle' | 'checking' | 'available' | 'up-to-date' | 'error'>('idle');
+  updateInfo = $state<UpdateCheckResult | null>(null);
+  updateError = $state<string | null>(null);
   agent = $state<AgentStatus>({
     name: 'Antigravity Agent',
     state: 'idle',
@@ -2347,6 +2352,43 @@ class IslandStore {
     }
   }
 
+  async checkForUpdates(options: { silent?: boolean } = {}): Promise<UpdateCheckResult | null> {
+    if (this.updateStatus === 'checking') {
+      return this.updateInfo;
+    }
+
+    this.updateStatus = 'checking';
+    this.updateError = null;
+
+    try {
+      const result = await invoke<UpdateCheckResult>('check_for_updates');
+      this.updateInfo = result;
+      this.updateStatus = result.has_update ? 'available' : 'up-to-date';
+
+      if (result.has_update && options.silent) {
+        void this.showNotification({
+          id: 'app-update-available',
+          title: `Update available: v${result.latest_version}`,
+          message: 'Open Settings → About to view the new GitHub release.',
+          app_name: 'Dynamic Island',
+          icon: '🏝️',
+          duration_ms: 6000,
+        });
+      }
+
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (options.silent) {
+        this.updateStatus = 'idle';
+      } else {
+        this.updateStatus = 'error';
+        this.updateError = msg;
+      }
+      return null;
+    }
+  }
+
   async initServices() {
     // 0. Load persistent settings from disk
     try {
@@ -2359,6 +2401,12 @@ class IslandStore {
     }
 
     await this.loadCustomMascots();
+
+    if (this.settings.auto_check_updates !== false) {
+      setTimeout(() => {
+        void this.checkForUpdates({ silent: true });
+      }, 2500);
+    }
 
     // 1. Initial media status
     try {
